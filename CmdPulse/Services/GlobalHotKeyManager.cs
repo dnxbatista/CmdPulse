@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using CmdPulse.Settings;
 
 namespace CmdPulse.Services;
 
@@ -23,8 +24,19 @@ public class GlobalHotKeyManager : IDisposable
     private IntPtr _windowHandle;
     private HwndSource? _source;
     private bool _isRegistered = false;
+    private AppSettings _settings;
 
     public event Action? HotKeyPressed;
+
+    public GlobalHotKeyManager()
+    {
+        _settings = AppSettings.Load();
+    }
+
+    public void UpdateSettings(AppSettings settings)
+    {
+        _settings = settings;
+    }
 
     public void Register(IntPtr windowHandle)
     {
@@ -67,6 +79,14 @@ public class GlobalHotKeyManager : IDisposable
     {
         if (msg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID)
         {
+            // Check if we should suppress hotkey in fullscreen apps
+            if (_settings.DisableInFullscreen && FullscreenDetector.IsFullscreenApplicationRunning())
+            {
+                // Don't trigger the hotkey when a fullscreen app is running
+                handled = true;
+                return IntPtr.Zero;
+            }
+
             HotKeyPressed?.Invoke();
             handled = true;
         }
@@ -79,11 +99,15 @@ public class GlobalHotKeyManager : IDisposable
         if (_isRegistered)
         {
             _source?.RemoveHook(HwndHook);
+            _source?.Dispose();
+            
             if (_windowHandle != IntPtr.Zero)
             {
                 UnregisterHotKey(_windowHandle, HOTKEY_ID);
             }
             _isRegistered = false;
+            _source = null;
+            _windowHandle = IntPtr.Zero;
         }
     }
 }
