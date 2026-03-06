@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Input;
 using CmdPulse.Services;
 
@@ -16,10 +17,24 @@ public class MainViewModel : INotifyPropertyChanged
     private string _searchQuery = string.Empty;
     private SearchResult? _selectedResult;
     private int _selectedIndex;
+    private Visibility _resultsVisibility = Visibility.Collapsed;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public ObservableCollection<SearchResult> SearchResults { get; } = new();
+
+    public Visibility ResultsVisibility
+    {
+        get => _resultsVisibility;
+        set
+        {
+            if (_resultsVisibility != value)
+            {
+                _resultsVisibility = value;
+                OnPropertyChanged();
+            }
+        }
+    }
 
     public string SearchQuery
     {
@@ -30,6 +45,7 @@ public class MainViewModel : INotifyPropertyChanged
             {
                 _searchQuery = value;
                 OnPropertyChanged();
+                UpdateResultsVisibility();
                 _ = PerformSearchAsync();
             }
         }
@@ -120,6 +136,14 @@ public class MainViewModel : INotifyPropertyChanged
         SelectedIndex = 0;
         if (SearchResults.Any())
             SelectedResult = SearchResults[0];
+    }
+
+    private void UpdateResultsVisibility()
+    {
+        // Show results list only when there's text in search box
+        ResultsVisibility = string.IsNullOrWhiteSpace(_searchQuery) 
+            ? Visibility.Collapsed 
+            : Visibility.Visible;
     }
 
     private void ExecuteSelected()

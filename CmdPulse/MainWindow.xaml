@@ -7,7 +7,10 @@
         xmlns:services="clr-namespace:CmdPulse.Services"
         mc:Ignorable="d"
         Title="CmdPulse" 
-        Height="500" Width="700"
+        Width="700"
+        MinHeight="80"
+        MaxHeight="500"
+        SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -48,6 +51,7 @@
                      ItemsSource="{Binding SearchResults}"
                      SelectedIndex="{Binding SelectedIndex}"
                      SelectedItem="{Binding SelectedResult}"
+                     Visibility="{Binding ResultsVisibility}"
                      MaxHeight="400">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
