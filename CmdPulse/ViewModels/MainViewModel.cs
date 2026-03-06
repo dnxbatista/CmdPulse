@@ -107,6 +107,8 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
                 _searchProviders.Add(new ApplicationSearchProvider()); // Priority 280
             if (settings.EnableFolderSearch)
                 _searchProviders.Add(new CommonFolderSearchProvider()); // Priority 260
+            if (settings.EnableWebSearch)
+                _searchProviders.Add(new WebSearchProvider());         // Priority 250
             if (settings.EnableCalculator)
                 _searchProviders.Add(new CalculatorProvider());        // Priority 200
             if (settings.EnableFileSearch)

@@ -11,6 +11,7 @@ public class SettingsViewModel : INotifyPropertyChanged
     private bool _launchAtStartup;
     private bool _enableCommandSearch;
     private bool _enableAppSearch;
+    private bool _enableWebSearch;
     private bool _enableFolderSearch;
     private bool _enableCalculator;
     private bool _enableFileSearch;
@@ -64,6 +65,16 @@ public class SettingsViewModel : INotifyPropertyChanged
         {
             if (SetProperty(ref _enableAppSearch, value))
                 _settings.EnableAppSearch = value;
+        }
+    }
+
+    public bool EnableWebSearch
+    {
+        get => _enableWebSearch;
+        set
+        {
+            if (SetProperty(ref _enableWebSearch, value))
+                _settings.EnableWebSearch = value;
         }
     }
 
@@ -184,6 +195,7 @@ public class SettingsViewModel : INotifyPropertyChanged
         _launchAtStartup = _settings.LaunchAtStartup;
         _enableCommandSearch = _settings.EnableCommandSearch;
         _enableAppSearch = _settings.EnableAppSearch;
+        _enableWebSearch = _settings.EnableWebSearch;
         _enableFolderSearch = _settings.EnableFolderSearch;
         _enableCalculator = _settings.EnableCalculator;
         _enableFileSearch = _settings.EnableFileSearch;
@@ -207,6 +219,7 @@ public class SettingsViewModel : INotifyPropertyChanged
         LaunchAtStartup = defaultSettings.LaunchAtStartup;
         EnableCommandSearch = defaultSettings.EnableCommandSearch;
         EnableAppSearch = defaultSettings.EnableAppSearch;
+        EnableWebSearch = defaultSettings.EnableWebSearch;
         EnableFolderSearch = defaultSettings.EnableFolderSearch;
         EnableCalculator = defaultSettings.EnableCalculator;
         EnableFileSearch = defaultSettings.EnableFileSearch;

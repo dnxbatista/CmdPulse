@@ -27,5 +27,6 @@ public enum SearchResultType
     File,
     Folder,
     Application,
-    Command
+    Command,
+    Web
 }

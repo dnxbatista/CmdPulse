@@ -20,6 +20,7 @@ public class AppSettings
 
     public bool EnableCommandSearch { get; set; } = true;
     public bool EnableAppSearch { get; set; } = true;
+    public bool EnableWebSearch { get; set; } = true;
     public bool EnableFolderSearch { get; set; } = true;
     public bool EnableCalculator { get; set; } = true;
     public bool EnableFileSearch { get; set; } = true;

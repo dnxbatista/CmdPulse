@@ -20,6 +20,7 @@
                     <StackPanel Margin="10">
                         <CheckBox Content="Enable Command Search" IsChecked="{Binding EnableCommandSearch}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
                         <CheckBox Content="Enable Application Search" IsChecked="{Binding EnableAppSearch}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
+                        <CheckBox Content="Enable Web Search" IsChecked="{Binding EnableWebSearch}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
                         <CheckBox Content="Enable Folder Search" IsChecked="{Binding EnableFolderSearch}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
                         <CheckBox Content="Enable Calculator" IsChecked="{Binding EnableCalculator}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
                         <CheckBox Content="Enable File Search" IsChecked="{Binding EnableFileSearch}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
