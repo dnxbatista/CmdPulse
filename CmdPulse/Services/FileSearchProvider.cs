@@ -16,7 +16,7 @@ public class FileSearchProvider : ISearchProvider
     private List<string>? _searchPaths;
 
     public string Name => "Files";
-    public int Priority => 100;
+    public int Priority => 100; // Lowest priority - files/folders at the end
 
     public FileSearchProvider()
     {

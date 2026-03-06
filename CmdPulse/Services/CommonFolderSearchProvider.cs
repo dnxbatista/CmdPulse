@@ -7,7 +7,7 @@ public class CommonFolderSearchProvider : ISearchProvider
     private readonly List<CommonFolderItem> _folders;
 
     public string Name => "CommonFolders";
-    public int Priority => 250;
+    public int Priority => 260; // Third priority - Folders after apps
 
     public CommonFolderSearchProvider()
     {

@@ -13,7 +13,7 @@ public class ApplicationSearchProvider : ISearchProvider
     private bool _hasIndexed;
 
     public string Name => "Applications";
-    public int Priority => 300;
+    public int Priority => 280; // Second priority - Apps after commands
 
     private static readonly string[] DenyNameContains =
     [

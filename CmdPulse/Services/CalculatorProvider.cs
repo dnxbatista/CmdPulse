@@ -11,7 +11,7 @@ namespace CmdPulse.Services;
 public class CalculatorProvider : ISearchProvider
 {
     public string Name => "Calculator";
-    public int Priority => 200; // Higher priority than files
+    public int Priority => 200; // Fourth priority - after folders
 
     // Matches expressions like: 2+2, 10*5, 100/4, 2^3, 3.14*2
     private static readonly Regex CalculatorPattern = new Regex(

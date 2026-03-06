@@ -95,10 +95,11 @@ public class MainViewModel : INotifyPropertyChanged
     {
         if (_searchProviders.Count == 0)
         {
-            _searchProviders.Add(new ApplicationSearchProvider()); // Top 1 app first
-            _searchProviders.Add(new CommonFolderSearchProvider()); // Common folders next
-            _searchProviders.Add(new CalculatorProvider()); // Calculator
-            _searchProviders.Add(new FileSearchProvider()); // General file/folder search
+            _searchProviders.Add(new CustomCommandProvider());     // Priority 300 - Commands FIRST
+            _searchProviders.Add(new ApplicationSearchProvider()); // Priority 280 - Apps SECOND
+            _searchProviders.Add(new CommonFolderSearchProvider()); // Priority 260 - Folders THIRD
+            _searchProviders.Add(new CalculatorProvider());        // Priority 200 - Calculator
+            _searchProviders.Add(new FileSearchProvider());        // Priority 100 - Files LAST
         }
     }
 
