@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace CmdPulse.Services;
 
@@ -28,11 +29,19 @@ public static class FullscreenDetector
     [DllImport("user32.dll")]
     private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetShellWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
     private const int GWL_STYLE = -16;
     private const int GWL_EXSTYLE = -20;
     private const uint WS_BORDER = 0x00800000;
     private const uint WS_CAPTION = 0x00C00000;
+    private const uint WS_THICKFRAME = 0x00040000;
     private const uint WS_EX_TOPMOST = 0x00000008;
+    private const uint WS_EX_TOOLWINDOW = 0x00000080;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -68,8 +77,55 @@ public static class FullscreenDetector
             if (foregroundWindow == IntPtr.Zero)
                 return false;
 
+            // Check if it's the desktop/shell window
+            IntPtr shellWindow = GetShellWindow();
+            if (foregroundWindow == shellWindow)
+                return false;
+
             // Check if window is visible
             if (!IsWindowVisible(foregroundWindow))
+                return false;
+
+            // Get the window class name to exclude certain system windows
+            StringBuilder className = new StringBuilder(256);
+            GetClassName(foregroundWindow, className, className.Capacity);
+            string classNameStr = className.ToString();
+
+            // Exclude desktop and taskbar windows
+            string[] excludedClasses = new[]
+            {
+                "Progman",           // Desktop window
+                "WorkerW",           // Desktop worker window
+                "Shell_TrayWnd",     // Taskbar
+                "DV2ControlHost",    // Windows widgets
+                "Windows.UI.Core.CoreWindow", // Windows UI elements
+                "ApplicationFrameWindow" // Some UWP apps that shouldn't be considered fullscreen
+            };
+
+            if (excludedClasses.Any(c => classNameStr.Contains(c, StringComparison.OrdinalIgnoreCase)))
+                return false;
+
+            // Get process info early to exclude system processes
+            GetWindowThreadProcessId(foregroundWindow, out uint processId);
+            var process = System.Diagnostics.Process.GetProcessById((int)processId);
+            string processName = process.ProcessName.ToLowerInvariant();
+
+            // Exclude system processes that should never block the launcher
+            string[] excludedProcesses = new[]
+            {
+                "explorer",         // Windows Explorer/Desktop
+                "dwm",              // Desktop Window Manager
+                "searchhost",       // Windows Search
+                "searchapp",        // Windows Search
+                "startmenuexperiencehost", // Start Menu
+                "shellexperiencehost",     // Shell Experience
+                "textinputhost",    // Touch keyboard
+                "lockapp",          // Lock screen
+                "sihost",           // Shell infrastructure host
+                "taskhostw"         // Task Host Window
+            };
+
+            if (excludedProcesses.Contains(processName))
                 return false;
 
             // Get window rectangle
@@ -85,34 +141,41 @@ public static class FullscreenDetector
 
             RECT monitorRect = monitorInfo.Monitor;
 
-            // Check if window covers the entire monitor
-            bool coversMonitor = windowRect.Left <= monitorRect.Left &&
-                                windowRect.Top <= monitorRect.Top &&
-                                windowRect.Right >= monitorRect.Right &&
-                                windowRect.Bottom >= monitorRect.Bottom;
+            // Check if window covers the entire monitor (with small tolerance for DPI scaling)
+            const int tolerance = 5;
+            bool coversMonitor = windowRect.Left <= (monitorRect.Left + tolerance) &&
+                                windowRect.Top <= (monitorRect.Top + tolerance) &&
+                                windowRect.Right >= (monitorRect.Right - tolerance) &&
+                                windowRect.Bottom >= (monitorRect.Bottom - tolerance);
 
             if (!coversMonitor)
                 return false;
 
-            // Check window style - fullscreen apps typically don't have borders or captions
+            // Get window styles
             int style = GetWindowLong(foregroundWindow, GWL_STYLE);
+            int exStyle = GetWindowLong(foregroundWindow, GWL_EXSTYLE);
+
             bool hasBorder = (style & WS_BORDER) != 0;
             bool hasCaption = (style & WS_CAPTION) == WS_CAPTION;
+            bool hasThickFrame = (style & WS_THICKFRAME) != 0;
+            bool isToolWindow = (exStyle & WS_EX_TOOLWINDOW) != 0;
 
-            // If window covers monitor and has no border/caption, it's likely fullscreen
-            if (!hasBorder && !hasCaption)
-                return true;
+            // Exclude tool windows (they shouldn't block)
+            if (isToolWindow)
+                return false;
 
-            // Additional check: some fullscreen apps keep borders but are topmost
-            int exStyle = GetWindowLong(foregroundWindow, GWL_EXSTYLE);
-            bool isTopmost = (exStyle & WS_EX_TOPMOST) != 0;
+            // True fullscreen apps have no caption, no border, and no thick frame
+            bool isTrueFullscreen = !hasCaption && !hasBorder && !hasThickFrame;
 
-            // If it covers the monitor and is topmost, consider it fullscreen
-            if (isTopmost)
-                return true;
+            if (isTrueFullscreen)
+            {
+                // Additional check: must be a known fullscreen app type
+                return IsLikelyFullscreenApp(processName);
+            }
 
-            // Check if it's a known fullscreen application by process name
-            if (IsKnownFullscreenApp(foregroundWindow))
+            // Some apps go fullscreen but keep minimal window decorations
+            // Only consider these as fullscreen if they're in the known list
+            if (!hasCaption && IsKnownFullscreenApp(processName))
                 return true;
 
             return false;
@@ -125,49 +188,50 @@ public static class FullscreenDetector
     }
 
     /// <summary>
-    /// Checks if the foreground window belongs to a known fullscreen application
+    /// Checks if process name matches patterns typical of fullscreen apps
     /// </summary>
-    private static bool IsKnownFullscreenApp(IntPtr hWnd)
+    private static bool IsLikelyFullscreenApp(string processName)
     {
-        try
+        // Games often have these patterns
+        if (processName.Contains("game") ||
+            processName.Contains("launch") && !processName.Contains("launcher") ||
+            processName.EndsWith("64") ||   // Many games end with 64
+            processName.EndsWith("dx11") || // DirectX games
+            processName.EndsWith("dx12"))
         {
-            GetWindowThreadProcessId(hWnd, out uint processId);
-            var process = System.Diagnostics.Process.GetProcessById((int)processId);
-            string processName = process.ProcessName.ToLowerInvariant();
-
-            // List of common fullscreen applications
-            string[] fullscreenApps = new[]
-            {
-                // Games launchers
-                "steam", "epicgameslauncher", "battlenet", "origin", "uplay",
-                // Media players
-                "vlc", "mpc-hc", "mpc-hc64", "potplayermini", "potplayermini64",
-                // Video conferencing (when in fullscreen)
-                "zoom", "teams", "skype",
-                // Browsers in fullscreen mode
-                "chrome", "firefox", "msedge", "brave", "opera",
-                // Game streaming
-                "discord", "obs64", "obs32", "streamlabs obs",
-                // Remote desktop
-                "mstsc", "teamviewer", "anydesk"
-            };
-
-            foreach (string app in fullscreenApps)
-            {
-                if (processName.Contains(app))
-                {
-                    // Only return true if window actually covers the screen
-                    // This prevents false positives when these apps are windowed
-                    return true;
-                }
-            }
-
-            return false;
+            return true;
         }
-        catch
+
+        // Media players in fullscreen
+        string[] mediaPlayers = new[] { "vlc", "mpv", "mpc", "potplayer", "kmplayer" };
+        if (mediaPlayers.Any(mp => processName.Contains(mp)))
+            return true;
+
+        // Known fullscreen apps
+        return IsKnownFullscreenApp(processName);
+    }
+
+    /// <summary>
+    /// Checks if the process is a known fullscreen application
+    /// </summary>
+    private static bool IsKnownFullscreenApp(string processName)
+    {
+        // List of applications that commonly run fullscreen
+        string[] fullscreenApps = new[]
         {
-            return false;
-        }
+            // Game launchers and clients
+            "steam", "steamwebhelper",
+            // Media players (when fullscreen)
+            "vlc", "mpc-hc", "mpc-hc64", "potplayermini", "potplayermini64", "mpv",
+            // Streaming/conferencing in presentation mode
+            "zoom", "obs64", "obs32", "obs", "streamlabs",
+            // Remote desktop
+            "mstsc", "teamviewer", "anydesk",
+            // Presentation software
+            "powerpnt", "keynote"
+        };
+
+        return fullscreenApps.Any(app => processName.Contains(app));
     }
 
     /// <summary>

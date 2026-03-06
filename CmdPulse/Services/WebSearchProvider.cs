@@ -167,56 +167,24 @@ public class WebSearchProvider : ISearchProvider
             // Search Engines
             new("Google", "google", "https://www.google.com", "https://www.google.com/search?q={0}",
                 Color.FromRgb(66, 133, 244), new[] { "g", "search" }),
-            new("Bing", "bing", "https://www.bing.com", "https://www.bing.com/search?q={0}",
-                Color.FromRgb(0, 130, 153), new[] { "b" }),
-            new("DuckDuckGo", "ddg", "https://duckduckgo.com", "https://duckduckgo.com/?q={0}",
-                Color.FromRgb(222, 88, 51), new[] { "duck", "duckduckgo" }),
 
             // Social Media
             new("YouTube", "youtube", "https://www.youtube.com", "https://www.youtube.com/results?search_query={0}",
                 Color.FromRgb(255, 0, 0), new[] { "yt", "video" }),
             new("Twitter/X", "twitter", "https://twitter.com", "https://twitter.com/search?q={0}",
                 Color.FromRgb(29, 155, 240), new[] { "x", "tweet" }),
-            new("LinkedIn", "linkedin", "https://www.linkedin.com", "https://www.linkedin.com/search/results/all/?keywords={0}",
-                Color.FromRgb(0, 119, 181), new[] { "li" }),
             new("Reddit", "reddit", "https://www.reddit.com", "https://www.reddit.com/search/?q={0}",
                 Color.FromRgb(255, 69, 0), new[] { "r" }),
 
             // Development
             new("GitHub", "github", "https://github.com", "https://github.com/search?q={0}",
                 Color.FromRgb(36, 41, 47), new[] { "gh", "git" }),
-            new("Stack Overflow", "stackoverflow", "https://stackoverflow.com", "https://stackoverflow.com/search?q={0}",
-                Color.FromRgb(244, 128, 36), new[] { "so", "stack" }),
-            new("GitLab", "gitlab", "https://gitlab.com", "https://gitlab.com/search?search={0}",
-                Color.FromRgb(252, 109, 38), new[] { "gl" }),
-            new("NPM", "npm", "https://www.npmjs.com", "https://www.npmjs.com/search?q={0}",
-                Color.FromRgb(203, 56, 55), Array.Empty<string>()),
-            new("NuGet", "nuget", "https://www.nuget.org", "https://www.nuget.org/packages?q={0}",
-                Color.FromRgb(0, 112, 204), Array.Empty<string>()),
 
             // Productivity
             new("Gmail", "gmail", "https://mail.google.com", "https://mail.google.com/mail/u/0/#search/{0}",
                 Color.FromRgb(234, 67, 53), new[] { "mail", "email" }),
             new("Google Drive", "drive", "https://drive.google.com", "https://drive.google.com/drive/search?q={0}",
                 Color.FromRgb(66, 133, 244), new[] { "gdrive" }),
-            new("Notion", "notion", "https://www.notion.so", null,
-                Color.FromRgb(0, 0, 0), Array.Empty<string>()),
-            new("Trello", "trello", "https://trello.com", "https://trello.com/search?q={0}",
-                Color.FromRgb(0, 121, 191), Array.Empty<string>()),
-
-            // Shopping & Entertainment
-            new("Amazon", "amazon", "https://www.amazon.com", "https://www.amazon.com/s?k={0}",
-                Color.FromRgb(255, 153, 0), new[] { "amz" }),
-            new("Netflix", "netflix", "https://www.netflix.com", "https://www.netflix.com/search?q={0}",
-                Color.FromRgb(229, 9, 20), Array.Empty<string>()),
-            new("Spotify", "spotify", "https://open.spotify.com", "https://open.spotify.com/search/{0}",
-                Color.FromRgb(30, 215, 96), Array.Empty<string>()),
-
-            // Documentation
-            new("MDN", "mdn", "https://developer.mozilla.org", "https://developer.mozilla.org/en-US/search?q={0}",
-                Color.FromRgb(0, 0, 0), new[] { "mozilla" }),
-            new("Microsoft Docs", "docs", "https://docs.microsoft.com", "https://docs.microsoft.com/en-us/search/?terms={0}",
-                Color.FromRgb(0, 120, 215), new[] { "msdocs", "microsoft" }),
 
             // Maps
             new("Google Maps", "maps", "https://www.google.com/maps", "https://www.google.com/maps/search/{0}",
