@@ -221,29 +221,51 @@ public class CalculatorProvider : ISearchProvider
         if (_calculatorIcon != null)
             return _calculatorIcon;
 
-        // Create a simple calculator icon
-        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(16, 16, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        // Create calculator icon from your custom SVG
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            20, 20, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
         var visual = new System.Windows.Media.DrawingVisual();
 
         using (var context = visual.RenderOpen())
         {
-            // Background
-            context.DrawRectangle(
-                new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 122, 204)),
-                null,
-                new Rect(1, 1, 14, 14)
-            );
+            // Scale from 24x24 to 20x20
+            var scale = 20.0 / 24.0;
 
-            // Calculator symbols (simplified)
-            var pen = new System.Windows.Media.Pen(System.Windows.Media.Brushes.White, 1);
+            // Calculator body (rounded rectangle)
+            var bodyBrush = new System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(66, 165, 245)); // Material blue
+            var bodyPen = new System.Windows.Media.Pen(
+                new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 122, 204)), 1.2);
 
-            // Plus sign
-            context.DrawLine(pen, new System.Windows.Point(5, 8), new System.Windows.Point(8, 8));
-            context.DrawLine(pen, new System.Windows.Point(6.5, 6.5), new System.Windows.Point(6.5, 9.5));
+            var bodyRect = new Rect(1 * scale, 1 * scale, 22 * scale, 22 * scale);
+            context.DrawRoundedRectangle(bodyBrush, bodyPen, bodyRect, 2, 2);
 
-            // Equals sign
-            context.DrawLine(pen, new System.Windows.Point(10, 7), new System.Windows.Point(13, 7));
-            context.DrawLine(pen, new System.Windows.Point(10, 9), new System.Windows.Point(13, 9));
+            // Calculator buttons/symbols (white lines from your SVG)
+            var pen = new System.Windows.Media.Pen(System.Windows.Media.Brushes.White, 1.2);
+
+            // Top buttons (15, 17, 19 y=7)
+            context.DrawLine(pen, new System.Windows.Point(15 * scale, 7 * scale), 
+                new System.Windows.Point(19 * scale, 7 * scale));
+
+            // Middle buttons (y=15.5)
+            context.DrawLine(pen, new System.Windows.Point(15 * scale, 15.5 * scale), 
+                new System.Windows.Point(19 * scale, 15.5 * scale));
+
+            // Bottom buttons (y=18.5)
+            context.DrawLine(pen, new System.Windows.Point(15 * scale, 18.5 * scale), 
+                new System.Windows.Point(19 * scale, 18.5 * scale));
+
+            // Plus sign (left side)
+            context.DrawLine(pen, new System.Windows.Point(5 * scale, 7 * scale), 
+                new System.Windows.Point(9 * scale, 7 * scale));
+            context.DrawLine(pen, new System.Windows.Point(7 * scale, 5 * scale), 
+                new System.Windows.Point(7 * scale, 9 * scale));
+
+            // X symbol (bottom left)
+            context.DrawLine(pen, new System.Windows.Point(5.6 * scale, 15.6 * scale), 
+                new System.Windows.Point(8.4 * scale, 18.4 * scale));
+            context.DrawLine(pen, new System.Windows.Point(5.6 * scale, 18.4 * scale), 
+                new System.Windows.Point(8.4 * scale, 15.6 * scale));
         }
 
         bitmap.Render(visual);

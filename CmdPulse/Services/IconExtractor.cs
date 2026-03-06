@@ -11,7 +11,6 @@ namespace CmdPulse.Services;
 /// <summary>
 /// High-performance icon extraction service
 /// Caches icons to minimize memory usage and improve speed
-/// Optimized for low memory footprint
 /// </summary>
 public static class IconExtractor
 {
@@ -21,9 +20,8 @@ public static class IconExtractor
     private static ImageSource? _folderIcon;
     private static ImageSource? _fileIcon;
 
-    // Reduced cache limit for lower RAM usage
-    private const int MAX_EXE_CACHE_SIZE = 50; // Reduced from 100
-    private const int MAX_EXTENSION_CACHE_SIZE = 30; // Limit extension cache too
+    private const int MAX_EXE_CACHE_SIZE = 50;
+    private const int MAX_EXTENSION_CACHE_SIZE = 30;
 
     [DllImport("shell32.dll", CharSet = CharSet.Auto)]
     private static extern IntPtr SHGetFileInfo(
@@ -51,26 +49,21 @@ public static class IconExtractor
     private const uint FILE_ATTRIBUTE_NORMAL = 0x00000080;
     private const uint FILE_ATTRIBUTE_DIRECTORY = 0x00000010;
 
-    /// <summary>
-    /// Gets icon for a file or folder path
-    /// </summary>
     public static ImageSource GetIcon(string path, bool isDirectory)
     {
         try
         {
-            // Use cached icons for common types
+            // Use folder icon for directories
             if (isDirectory)
             {
-                return _folderIcon ??= ExtractIcon(path, true, true);
+                return _folderIcon ??= CreateFolderIcon();
             }
 
-            // Check if we have a cached icon
             var extension = Path.GetExtension(path)?.ToLowerInvariant() ?? string.Empty;
 
-            // For .exe files, always extract the specific icon (not cached by extension)
+            // For .exe files, extract the specific icon
             if (extension == ".exe")
             {
-                // Check if this specific exe is cached
                 lock (_cacheLock)
                 {
                     if (_iconCache.TryGetValue(path, out var cachedIcon))
@@ -79,10 +72,8 @@ public static class IconExtractor
 
                 var icon = ExtractIcon(path, false, false);
 
-                // Cache this specific exe icon with strict size limit
                 lock (_cacheLock)
                 {
-                    // Count only exe icons
                     var exeIcons = _iconCache.Keys.Where(k => k.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).Count();
 
                     if (exeIcons < MAX_EXE_CACHE_SIZE)
@@ -91,7 +82,6 @@ public static class IconExtractor
                     }
                     else
                     {
-                        // Remove oldest exe entry (simple FIFO)
                         var firstExe = _iconCache.Keys.FirstOrDefault(k => k.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
                         if (firstExe != null)
                         {
@@ -104,7 +94,7 @@ public static class IconExtractor
                 return icon;
             }
 
-            // For other files, cache by extension with limit
+            // For other files, cache by extension
             if (!string.IsNullOrEmpty(extension))
             {
                 lock (_cacheLock)
@@ -117,7 +107,6 @@ public static class IconExtractor
 
                 lock (_cacheLock)
                 {
-                    // Count extension-based icons
                     var extensionIcons = _iconCache.Keys.Where(k => k.StartsWith('.')).Count();
 
                     if (extensionIcons < MAX_EXTENSION_CACHE_SIZE)
@@ -129,12 +118,10 @@ public static class IconExtractor
                 return icon;
             }
 
-            // Generic file icon
-            return _fileIcon ??= ExtractIcon("file.txt", false, true);
+            return _fileIcon ??= CreateDefaultFileIcon();
         }
         catch
         {
-            // Return generic file icon on error
             return _fileIcon ??= CreateDefaultFileIcon();
         }
     }
@@ -161,13 +148,12 @@ public static class IconExtractor
                     icon.Handle,
                     Int32Rect.Empty,
                     BitmapSizeOptions.FromEmptyOptions());
-                
-                // Freeze for better performance
+
                 imageSource.Freeze();
-                
+
                 DestroyIcon(shinfo.hIcon);
                 icon.Dispose();
-                
+
                 return imageSource;
             }
             catch
@@ -183,30 +169,71 @@ public static class IconExtractor
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
-    private static ImageSource CreateDefaultFileIcon()
+    private static ImageSource CreateFolderIcon()
     {
-        // Create a simple default icon in memory
-        var bitmap = new RenderTargetBitmap(16, 16, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(20, 20, 96, 96, PixelFormats.Pbgra32);
         var visual = new DrawingVisual();
-        
+
         using (var context = visual.RenderOpen())
         {
-            context.DrawRectangle(
-                System.Windows.Media.Brushes.Gray,
-                new System.Windows.Media.Pen(System.Windows.Media.Brushes.DarkGray, 1),
-                new Rect(2, 2, 12, 12)
-            );
+            // Draw your custom folder icon from the SVG
+            // Scale from 24x24 viewBox to 20x20
+            var scale = 20.0 / 24.0;
+            
+            // Main folder outline - blue color for visibility
+            var brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 181, 246)); // Light blue
+            var pen = new System.Windows.Media.Pen(
+                new SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 122, 204)), 1.2);
+
+            // Folder back (simplified from your SVG path)
+            var folderGeometry = new StreamGeometry();
+            using (var ctx = folderGeometry.Open())
+            {
+                // Scale coordinates - use System.Windows.Point
+                ctx.BeginFigure(new System.Windows.Point(2 * scale, 11 * scale), true, false);
+                ctx.LineTo(new System.Windows.Point(2 * scale, 4.6 * scale), true, false);
+                ctx.LineTo(new System.Windows.Point(8.8 * scale, 4 * scale), true, false);
+                ctx.LineTo(new System.Windows.Point(12.3 * scale, 6.9 * scale), true, false);
+                ctx.LineTo(new System.Windows.Point(22 * scale, 7 * scale), true, false);
+                ctx.LineTo(new System.Windows.Point(22 * scale, 19.4 * scale), true, false);
+                ctx.LineTo(new System.Windows.Point(2 * scale, 19.4 * scale), true, false);
+                ctx.LineTo(new System.Windows.Point(2 * scale, 11 * scale), true, false);
+            }
+            folderGeometry.Freeze();
+
+            context.DrawGeometry(brush, pen, folderGeometry);
+            
+            // Folder horizontal line
+            context.DrawLine(pen, 
+                new System.Windows.Point(2 * scale, 11 * scale), 
+                new System.Windows.Point(22 * scale, 11 * scale));
         }
-        
+
         bitmap.Render(visual);
         bitmap.Freeze();
-        
+
         return bitmap;
     }
 
-    /// <summary>
-    /// Clears the icon cache to free memory
-    /// </summary>
+    private static ImageSource CreateDefaultFileIcon()
+    {
+        var bitmap = new RenderTargetBitmap(20, 20, 96, 96, PixelFormats.Pbgra32);
+        var visual = new DrawingVisual();
+
+        using (var context = visual.RenderOpen())
+        {
+            var brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(200, 200, 200));
+            var wmPen = new System.Windows.Media.Pen(
+                new SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 100, 100)), 1);
+            context.DrawRectangle(brush, wmPen, new Rect(2, 2, 16, 16));
+        }
+
+        bitmap.Render(visual);
+        bitmap.Freeze();
+
+        return bitmap;
+    }
+
     public static void ClearCache()
     {
         lock (_cacheLock)
