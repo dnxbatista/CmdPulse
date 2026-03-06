@@ -7,6 +7,25 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets/logo.ico</ApplicationIcon>
+    
+    <!-- Application Info -->
+    <AssemblyName>CmdPulse</AssemblyName>
+    <Product>CmdPulse</Product>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Authors>Daniel Batista</Authors>
+    <Company>Daniel Batista</Company>
+    <Description>A fast and powerful command launcher for Windows</Description>
+    <Copyright>Copyright © 2025</Copyright>
+    
+    <!-- Publishing Settings -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
   <ItemGroup>
