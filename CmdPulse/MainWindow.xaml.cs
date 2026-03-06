@@ -16,6 +16,7 @@ namespace CmdPulse
         private readonly MainViewModel _viewModel;
         private bool _isInitialized = false;
         private AppSettings _settings;
+        private bool _isClosingForReal = false;
 
         public MainWindow()
         {
@@ -51,9 +52,12 @@ namespace CmdPulse
             // Override close button to minimize to tray instead
             this.Closing += (s, e) =>
             {
-                e.Cancel = true;
-                Hide();
-                WindowState = WindowState.Minimized;
+                if (!_isClosingForReal)
+                {
+                    e.Cancel = true;
+                    Hide();
+                    WindowState = WindowState.Minimized;
+                }
             };
         }
 
@@ -90,6 +94,11 @@ namespace CmdPulse
                 SearchBox.Focus();
                 SearchBox.SelectAll();
             });
+        }
+
+        public void ShowWindowFromTray()
+        {
+            ShowWindow();
         }
 
         private void HideWindow()
@@ -168,6 +177,8 @@ namespace CmdPulse
 
         protected override void OnClosed(EventArgs e)
         {
+            _isClosingForReal = true;
+
             // Unsubscribe from events before cleanup
             _hotKeyManager.HotKeyPressed -= ShowWindow;
             Loaded -= MainWindow_Loaded;
