@@ -85,6 +85,7 @@ public class MainViewModel : INotifyPropertyChanged
     {
         _searchProviders = new List<ISearchProvider>
         {
+            new CalculatorProvider(),  // Higher priority - checks first
             new FileSearchProvider()
         };
 
