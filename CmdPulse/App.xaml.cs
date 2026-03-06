@@ -48,8 +48,8 @@ namespace CmdPulse
             // Load settings early
             Settings = AppSettings.Load();
 
-            // Apply dark theme
-            ThemeManager.ApplyTheme(ThemeManager.Theme.Dark);
+            // Apply theme from settings
+            ThemeManager.ApplyTheme(Settings.Theme);
 
             // Handle window opacity in MainWindow
             if (MainWindow is MainWindow mainWindow)

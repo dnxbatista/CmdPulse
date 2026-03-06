@@ -1,5 +1,7 @@
 using System.Windows;
 using CmdPulse.ViewModels;
+using CmdPulse.Themes;
+using System.Threading.Tasks;
 
 namespace CmdPulse;
 
@@ -16,7 +18,16 @@ public partial class SettingsWindow : Window
         if (DataContext is SettingsViewModel vm)
         {
             vm.SaveSettingsCommand.Execute(null);
+            
+            // Small delay to ensure theme is applied before closing
+            Task.Delay(200).ContinueWith(_ => 
+            {
+                Dispatcher.Invoke(() => Close());
+            });
         }
-        Close();
+        else
+        {
+            Close();
+        }
     }
 }
