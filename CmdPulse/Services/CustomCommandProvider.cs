@@ -73,6 +73,14 @@ public class CustomCommandProvider : ISearchProvider
     {
         return new List<CustomCommand>
         {
+            // CmdPulse Settings
+            new("Settings", "Open CmdPulse settings", new[] { "settings", "preferences", "config", "options" },
+                () => OpenSettingsWindow()),
+
+            // CmdPulse Control
+            new("Close", "Close CmdPulse", new[] { "close", "exit", "quit" },
+                () => CloseApp()),
+
             // System Commands
             new("Restart", "Restart your computer", new[] { "reboot", "restart", "restart computer" },
                 () => ExecuteCommand("shutdown /r /t 30")),
@@ -173,6 +181,17 @@ public class CustomCommandProvider : ISearchProvider
         {
             System.Diagnostics.Debug.WriteLine($"Command execution failed: {ex.Message}");
         }
+    }
+
+    private static void OpenSettingsWindow()
+    {
+        var settingsWindow = new SettingsWindow();
+        settingsWindow.ShowDialog();
+    }
+
+    private static void CloseApp()
+    {
+        System.Windows.Application.Current.Shutdown();
     }
 
     private static System.Windows.Media.ImageSource CreateCommandIcon(CustomCommand cmd)

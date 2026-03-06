@@ -23,6 +23,9 @@ public class MainViewModel : INotifyPropertyChanged
 
     public ObservableCollection<SearchResult> SearchResults { get; } = new();
 
+    // Expose search providers for access (e.g., ClearIndex on app close)
+    public IReadOnlyList<ISearchProvider> SearchProviders => _searchProviders.AsReadOnly();
+
     public Visibility ResultsVisibility
     {
         get => _resultsVisibility;
@@ -95,11 +98,18 @@ public class MainViewModel : INotifyPropertyChanged
     {
         if (_searchProviders.Count == 0)
         {
-            _searchProviders.Add(new CustomCommandProvider());     // Priority 300 - Commands FIRST
-            _searchProviders.Add(new ApplicationSearchProvider()); // Priority 280 - Apps SECOND
-            _searchProviders.Add(new CommonFolderSearchProvider()); // Priority 260 - Folders THIRD
-            _searchProviders.Add(new CalculatorProvider());        // Priority 200 - Calculator
-            _searchProviders.Add(new FileSearchProvider());        // Priority 100 - Files LAST
+            var settings = App.Settings;
+
+            if (settings.EnableCommandSearch)
+                _searchProviders.Add(new CustomCommandProvider());     // Priority 300
+            if (settings.EnableAppSearch)
+                _searchProviders.Add(new ApplicationSearchProvider()); // Priority 280
+            if (settings.EnableFolderSearch)
+                _searchProviders.Add(new CommonFolderSearchProvider()); // Priority 260
+            if (settings.EnableCalculator)
+                _searchProviders.Add(new CalculatorProvider());        // Priority 200
+            if (settings.EnableFileSearch)
+                _searchProviders.Add(new FileSearchProvider());        // Priority 100
         }
     }
 
@@ -139,9 +149,10 @@ public class MainViewModel : INotifyPropertyChanged
 
         if (token.IsCancellationRequested) return;
 
-        // Update UI - keep provider order so app/common folder appear first
+        // Update UI - respect MaxSearchResults setting
         SearchResults.Clear();
-        foreach (var result in results.Take(10))
+        int maxResults = App.Settings.MaxSearchResults;
+        foreach (var result in results.Take(maxResults))
         {
             SearchResults.Add(result);
         }

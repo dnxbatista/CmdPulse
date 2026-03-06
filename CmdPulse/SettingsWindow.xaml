@@ -1,0 +1,88 @@
+<Window x:Class="CmdPulse.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="CmdPulse Settings"
+        Width="600"
+        Height="700"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BackgroundBrush}"
+        Foreground="{DynamicResource TextBrush}"
+        ResizeMode="CanResize">
+
+    <Grid Margin="20">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0">
+                <!-- Title -->
+                <TextBlock Text="Settings" FontSize="24" FontWeight="Bold" Margin="0,0,0,20"/>
+
+                <!-- Search Providers Section -->
+                <GroupBox Header="Search Providers" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,15">
+                    <StackPanel Margin="10">
+                        <CheckBox Content="Enable Command Search" IsChecked="{Binding EnableCommandSearch}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
+                        <CheckBox Content="Enable Application Search" IsChecked="{Binding EnableAppSearch}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
+                        <CheckBox Content="Enable Folder Search" IsChecked="{Binding EnableFolderSearch}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
+                        <CheckBox Content="Enable Calculator" IsChecked="{Binding EnableCalculator}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
+                        <CheckBox Content="Enable File Search" IsChecked="{Binding EnableFileSearch}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- Appearance Section -->
+                <GroupBox Header="Appearance" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,15">
+                    <StackPanel Margin="10">
+                        <StackPanel Margin="0,0,0,15">
+                            <TextBlock Text="Theme:" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,5"/>
+                            <ComboBox SelectedItem="{Binding Theme}" Foreground="{DynamicResource TextBrush}" Background="{DynamicResource SurfaceBrush}">
+                                <ComboBoxItem>Dark</ComboBoxItem>
+                                <ComboBoxItem>Light</ComboBoxItem>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Margin="0,0,0,5">
+                            <TextBlock Text="Window Opacity" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,5"/>
+                            <Slider Minimum="50" Maximum="100" Value="{Binding WindowOpacity}" Background="{DynamicResource SurfaceBrush}"/>
+                            <TextBlock Text="{Binding WindowOpacity, StringFormat={}{0}%}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- Search Results Section -->
+                <GroupBox Header="Search Results" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,15">
+                    <StackPanel Margin="10">
+                        <TextBlock Text="Max Results to Display:" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,5"/>
+                        <Slider Minimum="5" Maximum="30" Value="{Binding MaxSearchResults}" Background="{DynamicResource SurfaceBrush}"/>
+                        <TextBlock Text="{Binding MaxSearchResults}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- Indexing Section -->
+                <GroupBox Header="File Indexing" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,15">
+                    <StackPanel Margin="10">
+                        <CheckBox Content="Index Files on Startup" IsChecked="{Binding IndexOnStartup}" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"/>
+                        <CheckBox Content="Clear Index on Close (Save RAM)" IsChecked="{Binding ClearIndexOnClose}" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,15"/>
+                        <TextBlock Text="Index Refresh Interval (minutes):" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,5"/>
+                        <Slider Minimum="15" Maximum="240" Value="{Binding IndexRefreshIntervalMinutes}" Background="{DynamicResource SurfaceBrush}"/>
+                        <TextBlock Text="{Binding IndexRefreshIntervalMinutes}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- Notifications Section -->
+                <GroupBox Header="Notifications &amp; Behavior" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,20">
+                    <StackPanel Margin="10">
+                        <CheckBox Content="Show Notifications" IsChecked="{Binding ShowNotifications}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
+                        <CheckBox Content="Launch at Startup" IsChecked="{Binding LaunchAtStartup}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- Buttons Section -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                    <Button Content="Reset to Defaults" Command="{Binding ResetSettingsCommand}" 
+                            Padding="15,8" Foreground="{DynamicResource TextBrush}" 
+                            Background="{DynamicResource SurfaceBrush}" Margin="0,0,10,0"/>
+                    <Button Content="Save &amp; Close" Click="SaveAndClose" 
+                            Padding="20,8" Foreground="White" 
+                            Background="#007ACC"/>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

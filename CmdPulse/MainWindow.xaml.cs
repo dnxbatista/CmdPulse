@@ -125,6 +125,17 @@ namespace CmdPulse
 
         protected override void OnClosed(EventArgs e)
         {
+            // Clear file index on close if enabled in settings
+            if (App.Settings.ClearIndexOnClose)
+            {
+                // Find and clear FileSearchProvider if it exists
+                if (_viewModel.SearchProviders is List<ISearchProvider> providers)
+                {
+                    var fileProvider = providers.OfType<FileSearchProvider>().FirstOrDefault();
+                    fileProvider?.ClearIndex();
+                }
+            }
+
             _hotKeyManager?.Dispose();
             base.OnClosed(e);
         }

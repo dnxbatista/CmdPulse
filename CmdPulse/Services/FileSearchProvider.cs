@@ -20,8 +20,11 @@ public class FileSearchProvider : ISearchProvider
 
     public FileSearchProvider()
     {
-        // Don't build index in constructor - save RAM until first search
-        _hasIndexed = false;
+        // Start indexing on startup if enabled in settings
+        if (App.Settings.IndexOnStartup)
+        {
+            _ = Task.Run(() => BuildIndexAsync());
+        }
     }
 
     public bool CanHandle(string query)
