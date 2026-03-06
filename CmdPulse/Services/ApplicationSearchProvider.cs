@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO;
 using System.Text.RegularExpressions;
-using IWshRuntimeLibrary;
 
 namespace CmdPulse.Services;
 
@@ -204,11 +203,7 @@ public class ApplicationSearchProvider : ISearchProvider
     {
         try
         {
-            var shell = new WshShell();
-            var sc = (IWshShortcut)shell.CreateShortcut(shortcutPath);
-            var target = sc.TargetPath;
-            if (string.IsNullOrWhiteSpace(target) || !System.IO.File.Exists(target)) return null;
-
+            // For .lnk files, use the filename as the app name and the shortcut as both path and executable path
             var name = Path.GetFileNameWithoutExtension(shortcutPath)
                 .Replace(" - Shortcut", "")
                 .Replace("-Shortcut", "")
@@ -216,7 +211,7 @@ public class ApplicationSearchProvider : ISearchProvider
                 .Replace("(x86)", "")
                 .Trim();
 
-            return new ApplicationItem(name, shortcutPath, target, sc.Description, BuildKeywords(name, target));
+            return new ApplicationItem(name, shortcutPath, shortcutPath, null, BuildKeywords(name, shortcutPath));
         }
         catch
         {
