@@ -1,4 +1,6 @@
 ﻿using System.Windows;
+using System.Runtime.InteropServices;
+using System.Threading;
 using CmdPulse.Services;
 using CmdPulse.Settings;
 using CmdPulse.Themes;
@@ -13,9 +15,34 @@ namespace CmdPulse
     {
         public static AppSettings Settings { get; private set; } = null!;
         private TaskbarIcon? _notifyIcon;
+        private Mutex? _mutex;
+        private const string MutexName = "CmdPulse_SingleInstance";
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr FindWindow(string? lpClassName, string lpWindowName);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForeground(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        private const int SW_SHOW = 5;
+        private const int SW_RESTORE = 9;
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Check for existing instance
+            _mutex = new Mutex(true, MutexName, out bool isNewInstance);
+            
+            if (!isNewInstance)
+            {
+                // Another instance is already running, activate it and exit
+                ActivateExistingInstance();
+                Shutdown();
+                return;
+            }
+
             base.OnStartup(e);
 
             // Load settings early
@@ -32,6 +59,16 @@ namespace CmdPulse
 
             // Create system tray icon
             InitializeSystemTray();
+        }
+
+        private void ActivateExistingInstance()
+        {
+            IntPtr existingWindow = FindWindow(null, "CmdPulse");
+            if (existingWindow != IntPtr.Zero)
+            {
+                ShowWindow(existingWindow, SW_RESTORE);
+                SetForeground(existingWindow);
+            }
         }
 
         private void InitializeSystemTray()
@@ -95,6 +132,10 @@ namespace CmdPulse
 
             // Dispose system tray icon
             _notifyIcon?.Dispose();
+
+            // Release the mutex
+            _mutex?.ReleaseMutex();
+            _mutex?.Dispose();
 
             base.OnExit(e);
         }
