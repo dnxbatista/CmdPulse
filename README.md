@@ -37,6 +37,7 @@ git clone https://github.com/dnxbatista/CmdPulse.git
 cd CmdPulse
 dotnet restore
 dotnet build
+cd CmdPulse [Yeah Again]
 dotnet run
 ```
 
