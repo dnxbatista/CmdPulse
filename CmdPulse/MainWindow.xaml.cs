@@ -44,6 +44,14 @@ namespace CmdPulse
                 MessageBox.Show($"Failed to register hotkey Alt+Space. Another application might be using it.\n\nError: {ex.Message}",
                     "Hotkey Registration Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+
+            // Override close button to minimize to tray instead
+            this.Closing += (s, e) =>
+            {
+                e.Cancel = true;
+                Hide();
+                WindowState = WindowState.Minimized;
+            };
         }
 
         private void MainWindow_ContentRendered(object sender, EventArgs e)

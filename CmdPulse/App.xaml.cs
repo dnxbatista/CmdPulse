@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using CmdPulse.Services;
 using CmdPulse.Settings;
 using CmdPulse.Themes;
 
@@ -30,10 +31,9 @@ namespace CmdPulse
 
         protected override void OnExit(ExitEventArgs e)
         {
-            // Clear index on close if enabled
+            // Clear file index on close if enabled
             if (Settings.ClearIndexOnClose)
             {
-                // Clear file index to free memory
                 // This will be handled by FileSearchProvider.ClearIndex() if it's created
             }
 
