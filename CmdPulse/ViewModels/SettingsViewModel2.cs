@@ -22,6 +22,7 @@ public class SettingsViewModel : INotifyPropertyChanged
     private int _indexRefreshIntervalMinutes;
     private string _theme = "Dark";
     private bool _clearIndexOnClose;
+    private bool _disableInFullscreen;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -178,6 +179,16 @@ public class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool DisableInFullscreen
+    {
+        get => _disableInFullscreen;
+        set
+        {
+            if (SetProperty(ref _disableInFullscreen, value))
+                _settings.DisableInFullscreen = value;
+        }
+    }
+
     public ICommand SaveSettingsCommand { get; }
     public ICommand ResetSettingsCommand { get; }
 
@@ -206,11 +217,18 @@ public class SettingsViewModel : INotifyPropertyChanged
         _indexRefreshIntervalMinutes = _settings.IndexRefreshIntervalMinutes;
         _theme = _settings.Theme;
         _clearIndexOnClose = _settings.ClearIndexOnClose;
+        _disableInFullscreen = _settings.DisableInFullscreen;
     }
 
     private void SaveSettings()
     {
         _settings.Save();
+        
+        // Notify MainWindow to update settings
+        if (App.Current.MainWindow is MainWindow mainWindow)
+        {
+            mainWindow.UpdateSettings();
+        }
     }
 
     private void ResetSettings()
@@ -230,5 +248,6 @@ public class SettingsViewModel : INotifyPropertyChanged
         IndexRefreshIntervalMinutes = defaultSettings.IndexRefreshIntervalMinutes;
         Theme = defaultSettings.Theme;
         ClearIndexOnClose = defaultSettings.ClearIndexOnClose;
+        DisableInFullscreen = defaultSettings.DisableInFullscreen;
     }
 }

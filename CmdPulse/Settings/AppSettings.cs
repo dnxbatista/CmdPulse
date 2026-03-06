@@ -31,6 +31,7 @@ public class AppSettings
     public int IndexRefreshIntervalMinutes { get; set; } = 60;
     public string Theme { get; set; } = "Dark"; // Dark, Light
     public bool ClearIndexOnClose { get; set; } = true;
+    public bool DisableInFullscreen { get; set; } = true; // Don't show launcher when fullscreen app is running
 
     private const string SettingsFile = "settings.json";
 

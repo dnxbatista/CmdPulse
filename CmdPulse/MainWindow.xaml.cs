@@ -3,6 +3,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using CmdPulse.Services;
 using CmdPulse.ViewModels;
+using CmdPulse.Settings;
 
 namespace CmdPulse
 {
@@ -14,11 +15,13 @@ namespace CmdPulse
         private readonly GlobalHotKeyManager _hotKeyManager;
         private readonly MainViewModel _viewModel;
         private bool _isInitialized = false;
+        private AppSettings _settings;
 
         public MainWindow()
         {
             InitializeComponent();
 
+            _settings = AppSettings.Load();
             _viewModel = new MainViewModel();
             DataContext = _viewModel;
 
@@ -67,6 +70,13 @@ namespace CmdPulse
         {
             Dispatcher.Invoke(() =>
             {
+                // Double-check fullscreen status when showing (in case hotkey detection was bypassed)
+                if (_settings.DisableInFullscreen && FullscreenDetector.IsFullscreenApplicationRunning())
+                {
+                    // Don't show if fullscreen app is running
+                    return;
+                }
+
                 // Reset state
                 _viewModel.SearchQuery = string.Empty;
                 _viewModel.SearchResults.Clear();
@@ -148,6 +158,12 @@ namespace CmdPulse
                     e.Handled = true;
                     break;
             }
+        }
+
+        public void UpdateSettings()
+        {
+            _settings = AppSettings.Load();
+            _hotKeyManager.UpdateSettings(_settings);
         }
 
         protected override void OnClosed(EventArgs e)

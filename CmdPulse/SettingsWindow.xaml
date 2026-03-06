@@ -71,6 +71,12 @@
                     <StackPanel Margin="10">
                         <CheckBox Content="Show Notifications" IsChecked="{Binding ShowNotifications}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
                         <CheckBox Content="Launch at Startup" IsChecked="{Binding LaunchAtStartup}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
+                        <CheckBox Content="Disable in Fullscreen Apps" IsChecked="{Binding DisableInFullscreen}" Foreground="{DynamicResource TextBrush}" Margin="0,5"/>
+                        <TextBlock Text="(Prevents launcher from showing during games, videos, etc.)" 
+                                   Foreground="{DynamicResource TextSecondaryBrush}" 
+                                   FontSize="11" 
+                                   Margin="25,2,0,5" 
+                                   TextWrapping="Wrap"/>
                     </StackPanel>
                 </GroupBox>
 
