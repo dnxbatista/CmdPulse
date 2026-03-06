@@ -20,8 +20,8 @@ public static class IconExtractor
     private static ImageSource? _folderIcon;
     private static ImageSource? _fileIcon;
 
-    private const int MAX_EXE_CACHE_SIZE = 50;
-    private const int MAX_EXTENSION_CACHE_SIZE = 30;
+    private const int MAX_EXE_CACHE_SIZE = 30;  // Reduced from 50
+    private const int MAX_EXTENSION_CACHE_SIZE = 20;  // Reduced from 30
 
     [DllImport("shell32.dll", CharSet = CharSet.Auto)]
     private static extern IntPtr SHGetFileInfo(

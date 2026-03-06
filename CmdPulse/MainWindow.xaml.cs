@@ -90,8 +90,27 @@ namespace CmdPulse
             _viewModel.SearchQuery = string.Empty;
             _viewModel.SearchResults.Clear();
 
-            // Force garbage collection when hiding (background mode optimization)
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+            // Clear file indices from all providers when entering background mode
+            foreach (var provider in _viewModel.SearchProviders)
+            {
+                if (provider is FileSearchProvider fileProvider)
+                    fileProvider.ClearIndex();
+                
+                if (provider is ApplicationSearchProvider appProvider)
+                    appProvider.ClearIndex();
+            }
+
+            // Clear icon cache to free memory when backgrounded
+            IconExtractor.ClearCache();
+
+            // Trigger garbage collection after a slight delay to allow resources to be released
+            // Use optimized collection to minimize impact on background thread
+            Task.Delay(100).ContinueWith(_ => 
+            {
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
         private void Window_Deactivated(object sender, EventArgs e)
@@ -133,6 +152,12 @@ namespace CmdPulse
 
         protected override void OnClosed(EventArgs e)
         {
+            // Unsubscribe from events before cleanup
+            _hotKeyManager.HotKeyPressed -= ShowWindow;
+            Loaded -= MainWindow_Loaded;
+            ContentRendered -= MainWindow_ContentRendered;
+            Deactivated -= Window_Deactivated;
+
             // Clear file index on close if enabled in settings
             if (App.Settings.ClearIndexOnClose)
             {
@@ -144,7 +169,14 @@ namespace CmdPulse
                 }
             }
 
+            // Clear all remaining memory
+            _viewModel?.SearchResults.Clear();
+            IconExtractor.ClearCache();
+
+            // Properly dispose resources
             _hotKeyManager?.Dispose();
+            (_viewModel as IDisposable)?.Dispose();
+
             base.OnClosed(e);
         }
 

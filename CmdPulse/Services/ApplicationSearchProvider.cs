@@ -290,4 +290,13 @@ public class ApplicationSearchProvider : ISearchProvider
         public string NameLower { get; } = Name.ToLowerInvariant();
         public string KeywordsLower { get; } = Keywords.ToLowerInvariant();
     }
+
+    /// <summary>
+    /// Clears the application index to free memory when entering background mode
+    /// </summary>
+    public void ClearIndex()
+    {
+        _appIndex.Clear();
+        _hasIndexed = false;
+    }
 }

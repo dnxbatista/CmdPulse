@@ -79,11 +79,15 @@ public class GlobalHotKeyManager : IDisposable
         if (_isRegistered)
         {
             _source?.RemoveHook(HwndHook);
+            _source?.Dispose();
+            
             if (_windowHandle != IntPtr.Zero)
             {
                 UnregisterHotKey(_windowHandle, HOTKEY_ID);
             }
             _isRegistered = false;
+            _source = null;
+            _windowHandle = IntPtr.Zero;
         }
     }
 }

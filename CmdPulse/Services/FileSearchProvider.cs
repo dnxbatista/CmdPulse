@@ -230,9 +230,6 @@ public class FileSearchProvider : ISearchProvider
         _index.Clear();
         _hasIndexed = false;
         _searchPaths = null;
-
-        // Force garbage collection after clearing
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized);
     }
 
     private record FileSystemItem(string Path, bool IsDirectory)

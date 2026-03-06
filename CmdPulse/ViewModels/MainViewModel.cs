@@ -10,7 +10,7 @@ namespace CmdPulse.ViewModels;
 /// <summary>
 /// Main view model for the search window
 /// </summary>
-public class MainViewModel : INotifyPropertyChanged
+public class MainViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly List<ISearchProvider> _searchProviders;
     private CancellationTokenSource? _searchCts;
@@ -18,6 +18,7 @@ public class MainViewModel : INotifyPropertyChanged
     private SearchResult? _selectedResult;
     private int _selectedIndex;
     private Visibility _resultsVisibility = Visibility.Collapsed;
+    private bool _disposed = false;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -118,8 +119,14 @@ public class MainViewModel : INotifyPropertyChanged
         // Ensure providers are initialized (lazy loading)
         EnsureProvidersInitialized();
 
-        // Cancel previous search
-        _searchCts?.Cancel();
+        // Cancel previous search and properly dispose old token source
+        if (_searchCts != null)
+        {
+            _searchCts.Cancel();
+            try { _searchCts.Dispose(); }
+            catch { /* Ignore disposal errors */ }
+        }
+
         _searchCts = new CancellationTokenSource();
         var token = _searchCts.Token;
 
@@ -131,8 +138,12 @@ public class MainViewModel : INotifyPropertyChanged
         }
 
         // Small delay for debouncing
-        await Task.Delay(50, token);
-        if (token.IsCancellationRequested) return;
+        try
+        {
+            await Task.Delay(50, token);
+            if (token.IsCancellationRequested) return;
+        }
+        catch (OperationCanceledException) { return; }
 
         // Execute search across all providers
         var results = new List<SearchResult>();
@@ -199,6 +210,31 @@ public class MainViewModel : INotifyPropertyChanged
     protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    /// <summary>
+    /// Properly dispose resources when view model is no longer needed
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        
+        // Cancel any pending search operations
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = null;
+
+        // Clear all collections to release references
+        SearchResults.Clear();
+        _searchProviders.Clear();
+        
+        _disposed = true;
+        GC.SuppressFinalize(this);
+    }
+
+    ~MainViewModel()
+    {
+        Dispose();
     }
 }
 
