@@ -4,22 +4,24 @@ using System.IO;
 namespace CmdPulse.Services;
 
 /// <summary>
-/// High-performance file search provider with indexed search
+/// High-performance file search provider with LAZY indexed search
+/// Optimized for minimal RAM usage - indexes only on first search
 /// </summary>
 public class FileSearchProvider : ISearchProvider
 {
     private readonly ConcurrentDictionary<string, FileSystemItem> _index = new();
     private readonly SemaphoreSlim _indexLock = new(1, 1);
     private bool _isIndexing;
-    private readonly List<string> _searchPaths;
+    private bool _hasIndexed;
+    private List<string>? _searchPaths;
 
     public string Name => "Files";
     public int Priority => 100;
 
     public FileSearchProvider()
     {
-        _searchPaths = GetSearchPaths();
-        Task.Run(() => BuildIndexAsync());
+        // Don't build index in constructor - save RAM until first search
+        _hasIndexed = false;
     }
 
     public bool CanHandle(string query)
@@ -32,6 +34,12 @@ public class FileSearchProvider : ISearchProvider
     {
         if (string.IsNullOrWhiteSpace(query) || !CanHandle(query))
             return Enumerable.Empty<SearchResult>();
+
+        // Lazy indexing - build index on first search
+        if (!_hasIndexed && !_isIndexing)
+        {
+            _ = Task.Run(() => BuildIndexAsync(), cancellationToken);
+        }
 
         // Wait a bit if still indexing
         if (_isIndexing)
@@ -118,8 +126,23 @@ public class FileSearchProvider : ISearchProvider
             _isIndexing = true;
             _index.Clear();
 
-            var tasks = _searchPaths.Select(path => Task.Run(() => IndexDirectory(path)));
-            await Task.WhenAll(tasks);
+            // Initialize search paths lazily
+            _searchPaths ??= GetSearchPaths();
+
+            // Use lower priority thread for background indexing
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                var tasks = _searchPaths.Select(path => Task.Run(() => IndexDirectory(path)));
+                await Task.WhenAll(tasks);
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
         }
         finally
         {
@@ -193,6 +216,20 @@ public class FileSearchProvider : ISearchProvider
             });
         }
         catch { /* Handle errors silently */ }
+    }
+
+    /// <summary>
+    /// Clears the file index to free memory
+    /// Call when app goes to background mode
+    /// </summary>
+    public void ClearIndex()
+    {
+        _index.Clear();
+        _hasIndexed = false;
+        _searchPaths = null;
+
+        // Force garbage collection after clearing
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized);
     }
 
     private record FileSystemItem(string Path, bool IsDirectory)

@@ -77,7 +77,13 @@ namespace CmdPulse
         private void HideWindow()
         {
             Hide();
+
+            // Clear search state to free memory
             _viewModel.SearchQuery = string.Empty;
+            _viewModel.SearchResults.Clear();
+
+            // Force garbage collection when hiding (background mode optimization)
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
         }
 
         private void Window_Deactivated(object sender, EventArgs e)

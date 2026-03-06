@@ -83,19 +83,28 @@ public class MainViewModel : INotifyPropertyChanged
 
     public MainViewModel()
     {
-        _searchProviders = new List<ISearchProvider>
-        {
-            new CalculatorProvider(),  // Higher priority - checks first
-            new FileSearchProvider()
-        };
+        // Lazy initialization - providers created on first use
+        _searchProviders = new List<ISearchProvider>();
 
         ExecuteCommand = new RelayCommand(ExecuteSelected);
         MoveUpCommand = new RelayCommand(MoveUp);
         MoveDownCommand = new RelayCommand(MoveDown);
     }
 
+    private void EnsureProvidersInitialized()
+    {
+        if (_searchProviders.Count == 0)
+        {
+            _searchProviders.Add(new CalculatorProvider());  // Lightweight, always loaded
+            _searchProviders.Add(new FileSearchProvider());   // Heavy, lazy indexed
+        }
+    }
+
     private async Task PerformSearchAsync()
     {
+        // Ensure providers are initialized (lazy loading)
+        EnsureProvidersInitialized();
+
         // Cancel previous search
         _searchCts?.Cancel();
         _searchCts = new CancellationTokenSource();

@@ -11,14 +11,19 @@ namespace CmdPulse.Services;
 /// <summary>
 /// High-performance icon extraction service
 /// Caches icons to minimize memory usage and improve speed
+/// Optimized for low memory footprint
 /// </summary>
 public static class IconExtractor
 {
     private static readonly Dictionary<string, ImageSource> _iconCache = new();
     private static readonly object _cacheLock = new();
-    
+
     private static ImageSource? _folderIcon;
     private static ImageSource? _fileIcon;
+
+    // Reduced cache limit for lower RAM usage
+    private const int MAX_EXE_CACHE_SIZE = 50; // Reduced from 100
+    private const int MAX_EXTENSION_CACHE_SIZE = 30; // Limit extension cache too
 
     [DllImport("shell32.dll", CharSet = CharSet.Auto)]
     private static extern IntPtr SHGetFileInfo(
@@ -61,7 +66,7 @@ public static class IconExtractor
 
             // Check if we have a cached icon
             var extension = Path.GetExtension(path)?.ToLowerInvariant() ?? string.Empty;
-            
+
             // For .exe files, always extract the specific icon (not cached by extension)
             if (extension == ".exe")
             {
@@ -73,20 +78,33 @@ public static class IconExtractor
                 }
 
                 var icon = ExtractIcon(path, false, false);
-                
-                // Cache this specific exe icon (limit cache size)
+
+                // Cache this specific exe icon with strict size limit
                 lock (_cacheLock)
                 {
-                    if (_iconCache.Count < 100) // Limit cache to 100 exe icons
+                    // Count only exe icons
+                    var exeIcons = _iconCache.Keys.Where(k => k.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).Count();
+
+                    if (exeIcons < MAX_EXE_CACHE_SIZE)
                     {
                         _iconCache[path] = icon;
                     }
+                    else
+                    {
+                        // Remove oldest exe entry (simple FIFO)
+                        var firstExe = _iconCache.Keys.FirstOrDefault(k => k.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+                        if (firstExe != null)
+                        {
+                            _iconCache.Remove(firstExe);
+                            _iconCache[path] = icon;
+                        }
+                    }
                 }
-                
+
                 return icon;
             }
 
-            // For other files, cache by extension
+            // For other files, cache by extension with limit
             if (!string.IsNullOrEmpty(extension))
             {
                 lock (_cacheLock)
@@ -96,12 +114,18 @@ public static class IconExtractor
                 }
 
                 var icon = ExtractIcon(path, false, true);
-                
+
                 lock (_cacheLock)
                 {
-                    _iconCache[extension] = icon;
+                    // Count extension-based icons
+                    var extensionIcons = _iconCache.Keys.Where(k => k.StartsWith('.')).Count();
+
+                    if (extensionIcons < MAX_EXTENSION_CACHE_SIZE)
+                    {
+                        _iconCache[extension] = icon;
+                    }
                 }
-                
+
                 return icon;
             }
 
