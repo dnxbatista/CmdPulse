@@ -22,11 +22,10 @@
         KeyDown="Window_KeyDown">
 
     <Border Background="{DynamicResource BackgroundBrush}"
-            BorderBrush="{DynamicResource BorderBrush}"
-            BorderThickness="1"
-            CornerRadius="0">
+            BorderThickness="0"
+            CornerRadius="8">
         <Border.Effect>
-            <DropShadowEffect Color="Black" Opacity="0.3" ShadowDepth="0" BlurRadius="10"/>
+            <DropShadowEffect Color="Black" Opacity="0.2" ShadowDepth="4" BlurRadius="16"/>
         </Border.Effect>
 
         <Grid>
