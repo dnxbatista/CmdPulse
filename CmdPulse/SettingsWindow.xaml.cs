@@ -13,21 +13,31 @@ public partial class SettingsWindow : Window
         DataContext = new SettingsViewModel();
     }
 
-    private void SaveAndClose(object sender, RoutedEventArgs e)
+    private async void SaveAndClose(object sender, RoutedEventArgs e)
     {
         if (DataContext is SettingsViewModel vm)
         {
             vm.SaveSettingsCommand.Execute(null);
             
             // Small delay to ensure theme is applied before closing
-            Task.Delay(200).ContinueWith(_ => 
-            {
-                Dispatcher.Invoke(() => Close());
-            });
+            await Task.Delay(100);  // Reduced from 200
+            Close();
         }
         else
         {
             Close();
         }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        // Clean up DataContext to prevent memory leaks
+        if (DataContext is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+        DataContext = null;
+
+        base.OnClosed(e);
     }
 }

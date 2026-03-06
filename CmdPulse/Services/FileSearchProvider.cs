@@ -4,12 +4,12 @@ using System.IO;
 namespace CmdPulse.Services;
 
 /// <summary>
-/// High-performance file search provider with LAZY indexed search
-/// Optimized for minimal RAM usage - indexes only on first search
+/// Memory-optimized file search provider with LAZY indexed search
+/// Only indexes on first search, not on startup
 /// </summary>
 public class FileSearchProvider : ISearchProvider
 {
-    private readonly ConcurrentDictionary<string, FileSystemItem> _index = new();
+    private ConcurrentDictionary<string, FileSystemItem>? _index;
     private readonly SemaphoreSlim _indexLock = new(1, 1);
     private bool _isIndexing;
     private bool _hasIndexed;
@@ -20,7 +20,7 @@ public class FileSearchProvider : ISearchProvider
 
     public FileSearchProvider()
     {
-        // Start indexing on startup if enabled in settings
+        // Only index if explicitly enabled in settings
         if (App.Settings.IndexOnStartup)
         {
             _ = Task.Run(() => BuildIndexAsync());
@@ -48,10 +48,14 @@ public class FileSearchProvider : ISearchProvider
         if (_isIndexing)
             await Task.Delay(100, cancellationToken);
 
+        // Return empty if no index yet
+        if (_index == null || _index.IsEmpty)
+            return Enumerable.Empty<SearchResult>();
+
         var queryLower = query.ToLowerInvariant();
         var terms = queryLower.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-        // Fast fuzzy search using scoring
+        // Fast fuzzy search using scoring - limit results
         var results = _index.Values
             .Select(item => new
             {
@@ -60,7 +64,7 @@ public class FileSearchProvider : ISearchProvider
             })
             .Where(x => x.Score > 0)
             .OrderByDescending(x => x.Score)
-            .Take(50)
+            .Take(30)  // Reduced from 50
             .Select(x => new SearchResult(
                 Title: Path.GetFileName(x.Item.Path),
                 Subtitle: x.Item.Path,
@@ -126,7 +130,10 @@ public class FileSearchProvider : ISearchProvider
         await _indexLock.WaitAsync();
         try
         {
+            if (_hasIndexed) return;
+            
             _isIndexing = true;
+            _index ??= new ConcurrentDictionary<string, FileSystemItem>();
             _index.Clear();
 
             // Initialize search paths lazily
@@ -156,18 +163,23 @@ public class FileSearchProvider : ISearchProvider
 
     private void IndexDirectory(string path)
     {
+        if (_index == null) return;
+
         try
         {
             var options = new EnumerationOptions
             {
                 IgnoreInaccessible = true,
                 RecurseSubdirectories = true,
-                MaxRecursionDepth = 5
+                MaxRecursionDepth = 4  // Reduced from 5
             };
 
-            // Index files
+            // Index files - limit to prevent excessive memory usage
+            var fileCount = 0;
             foreach (var file in Directory.EnumerateFiles(path, "*.*", options))
             {
+                if (fileCount++ > 5000) break;  // Limit per directory
+                
                 try
                 {
                     var item = new FileSystemItem(file, false);
@@ -177,8 +189,11 @@ public class FileSearchProvider : ISearchProvider
             }
 
             // Index directories
+            var dirCount = 0;
             foreach (var dir in Directory.EnumerateDirectories(path, "*", options))
             {
+                if (dirCount++ > 2000) break;  // Limit per directory
+                
                 try
                 {
                     var item = new FileSystemItem(dir, true);
@@ -200,10 +215,8 @@ public class FileSearchProvider : ISearchProvider
         paths.Add(Path.Combine(userProfile, "Documents"));
         paths.Add(Path.Combine(userProfile, "Downloads"));
 
-        // Program Files (for applications)
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        if (Directory.Exists(programFiles))
-            paths.Add(programFiles);
+        // Don't index Program Files by default - too large and rarely needed
+        // Users can enable if needed in settings
 
         return paths.Where(Directory.Exists).ToList();
     }
@@ -227,7 +240,8 @@ public class FileSearchProvider : ISearchProvider
     /// </summary>
     public void ClearIndex()
     {
-        _index.Clear();
+        _index?.Clear();
+        _index = null;
         _hasIndexed = false;
         _searchPaths = null;
     }

@@ -8,11 +8,11 @@ using CmdPulse.Services;
 namespace CmdPulse.ViewModels;
 
 /// <summary>
-/// Main view model for the search window
+/// Main view model for the search window - optimized for minimal memory usage
 /// </summary>
 public class MainViewModel : INotifyPropertyChanged, IDisposable
 {
-    private readonly List<ISearchProvider> _searchProviders;
+    private List<ISearchProvider>? _searchProviders;
     private CancellationTokenSource? _searchCts;
     private string _searchQuery = string.Empty;
     private SearchResult? _selectedResult;
@@ -24,8 +24,15 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public ObservableCollection<SearchResult> SearchResults { get; } = new();
 
-    // Expose search providers for access (e.g., ClearIndex on app close)
-    public IReadOnlyList<ISearchProvider> SearchProviders => _searchProviders.AsReadOnly();
+    // Lazy initialization of providers
+    public IReadOnlyList<ISearchProvider> SearchProviders
+    {
+        get
+        {
+            EnsureProvidersInitialized();
+            return _searchProviders!.AsReadOnly();
+        }
+    }
 
     public Visibility ResultsVisibility
     {
@@ -88,8 +95,6 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
     public MainViewModel()
     {
         // Lazy initialization - providers created on first use
-        _searchProviders = new List<ISearchProvider>();
-
         ExecuteCommand = new RelayCommand(ExecuteSelected);
         MoveUpCommand = new RelayCommand(MoveUp);
         MoveDownCommand = new RelayCommand(MoveDown);
@@ -97,8 +102,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private void EnsureProvidersInitialized()
     {
-        if (_searchProviders.Count == 0)
+        if (_searchProviders == null)
         {
+            _searchProviders = new List<ISearchProvider>();
             var settings = App.Settings;
 
             if (settings.EnableCommandSearch)
@@ -118,9 +124,6 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private async Task PerformSearchAsync()
     {
-        // Ensure providers are initialized (lazy loading)
-        EnsureProvidersInitialized();
-
         // Cancel previous search and properly dispose old token source
         if (_searchCts != null)
         {
@@ -135,9 +138,12 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         // Clear if query is empty
         if (string.IsNullOrWhiteSpace(_searchQuery))
         {
-            SearchResults.Clear();
+            ClearResults();
             return;
         }
+
+        // Ensure providers are initialized (lazy loading)
+        EnsureProvidersInitialized();
 
         // Small delay for debouncing
         try
@@ -149,7 +155,7 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
 
         // Execute search across all providers
         var results = new List<SearchResult>();
-        foreach (var provider in _searchProviders.Where(p => p.CanHandle(_searchQuery)))
+        foreach (var provider in _searchProviders!.Where(p => p.CanHandle(_searchQuery)))
         {
             try
             {
@@ -163,9 +169,16 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         if (token.IsCancellationRequested) return;
 
         // Update UI - respect MaxSearchResults setting
+        UpdateResults(results.Take(App.Settings.MaxSearchResults));
+    }
+
+    /// <summary>
+    /// Optimized method to update results collection
+    /// </summary>
+    private void UpdateResults(IEnumerable<SearchResult> newResults)
+    {
         SearchResults.Clear();
-        int maxResults = App.Settings.MaxSearchResults;
-        foreach (var result in results.Take(maxResults))
+        foreach (var result in newResults)
         {
             SearchResults.Add(result);
         }
@@ -173,6 +186,16 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         SelectedIndex = 0;
         if (SearchResults.Any())
             SelectedResult = SearchResults[0];
+    }
+
+    /// <summary>
+    /// Optimized method to clear results and free memory
+    /// </summary>
+    public void ClearResults()
+    {
+        SearchResults.Clear();
+        SelectedResult = null;
+        SelectedIndex = 0;
     }
 
     private void UpdateResultsVisibility()
@@ -227,8 +250,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         _searchCts = null;
 
         // Clear all collections to release references
-        SearchResults.Clear();
-        _searchProviders.Clear();
+        ClearResults();
+        _searchProviders?.Clear();
+        _searchProviders = null;
         
         _disposed = true;
         GC.SuppressFinalize(this);

@@ -23,11 +23,11 @@ public class AppSettings
     public bool EnableWebSearch { get; set; } = true;
     public bool EnableFolderSearch { get; set; } = true;
     public bool EnableCalculator { get; set; } = true;
-    public bool EnableFileSearch { get; set; } = true;
-    public int MaxSearchResults { get; set; } = 10;
+    public bool EnableFileSearch { get; set; } = false; // Default to OFF for better memory
+    public int MaxSearchResults { get; set; } = 8; // Reduced from 10
     public int WindowOpacity { get; set; } = 90; // 0-100
-    public bool ShowNotifications { get; set; } = true;
-    public bool IndexOnStartup { get; set; } = false;
+    public bool ShowNotifications { get; set; } = false; // Default to OFF
+    public bool IndexOnStartup { get; set; } = false; // Keep OFF for memory savings
     public int IndexRefreshIntervalMinutes { get; set; } = 60;
     public string Theme { get; set; } = "Dark"; // Dark, Light
     public bool ClearIndexOnClose { get; set; } = true;
@@ -62,7 +62,11 @@ public class AppSettings
     {
         try
         {
-            var options = new JsonSerializerOptions { WriteIndented = true };
+            var options = new JsonSerializerOptions 
+            { 
+                WriteIndented = true,
+                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never
+            };
             var json = JsonSerializer.Serialize(this, options);
             File.WriteAllText(SettingsFile, json);
         }

@@ -45,6 +45,9 @@ namespace CmdPulse
 
             base.OnStartup(e);
 
+            // Optimize for low memory mode
+            System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.Interactive;
+
             // Load settings early
             Settings = AppSettings.Load();
 
@@ -57,8 +60,8 @@ namespace CmdPulse
                 mainWindow.Opacity = Settings.WindowOpacity / 100.0;
             }
 
-            // Create system tray icon
-            InitializeSystemTray();
+            // Create system tray icon lazily - defer to reduce startup memory
+            Dispatcher.InvokeAsync(() => InitializeSystemTray(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
 
         private void ActivateExistingInstance()
@@ -95,7 +98,10 @@ namespace CmdPulse
             var settingsItem = new System.Windows.Controls.MenuItem { Header = "Settings" };
             settingsItem.Click += (s, e) =>
             {
-                var settingsWindow = new SettingsWindow();
+                var settingsWindow = new SettingsWindow
+                {
+                    Owner = MainWindow
+                };
                 settingsWindow.ShowDialog();
             };
             contextMenu.Items.Add(settingsItem);
@@ -127,7 +133,7 @@ namespace CmdPulse
             // Clear file index on close if enabled
             if (Settings.ClearIndexOnClose)
             {
-                // This will be handled by FileSearchProvider.ClearIndex() if it's created
+                // This will be handled by providers in MainWindow.OnClosed
             }
 
             // Dispose system tray icon

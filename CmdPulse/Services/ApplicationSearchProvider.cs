@@ -4,9 +4,12 @@ using System.Text.RegularExpressions;
 
 namespace CmdPulse.Services;
 
+/// <summary>
+/// Memory-optimized application search provider
+/// </summary>
 public class ApplicationSearchProvider : ISearchProvider
 {
-    private readonly ConcurrentDictionary<string, ApplicationItem> _appIndex = new();
+    private ConcurrentDictionary<string, ApplicationItem>? _appIndex;
     private readonly SemaphoreSlim _indexLock = new(1, 1);
     private bool _isIndexing;
     private bool _hasIndexed;
@@ -49,7 +52,7 @@ public class ApplicationSearchProvider : ISearchProvider
         if (_isIndexing)
             await Task.Delay(100, cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(query) || _appIndex.IsEmpty)
+        if (string.IsNullOrWhiteSpace(query) || _appIndex == null || _appIndex.IsEmpty)
             return Enumerable.Empty<SearchResult>();
 
         var q = query.ToLowerInvariant();
@@ -96,6 +99,7 @@ public class ApplicationSearchProvider : ISearchProvider
         {
             if (_hasIndexed) return;
             _isIndexing = true;
+            _appIndex ??= new ConcurrentDictionary<string, ApplicationItem>();
             _appIndex.Clear();
 
             await Task.WhenAll(
@@ -113,6 +117,8 @@ public class ApplicationSearchProvider : ISearchProvider
 
     private void IndexStartMenuShortcuts()
     {
+        if (_appIndex == null) return;
+
         var paths = new[]
         {
             Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
@@ -127,6 +133,8 @@ public class ApplicationSearchProvider : ISearchProvider
 
     private void IndexCommonLocations()
     {
+        if (_appIndex == null) return;
+
         var appDirs = new[]
         {
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -138,7 +146,7 @@ public class ApplicationSearchProvider : ISearchProvider
         {
             try
             {
-                foreach (var sub in Directory.GetDirectories(dir).Take(40))
+                foreach (var sub in Directory.GetDirectories(dir).Take(30))  // Reduced from 40
                     IndexDirectory(sub, "*.exe", 1);
             }
             catch { }
@@ -147,6 +155,8 @@ public class ApplicationSearchProvider : ISearchProvider
 
     private void IndexDirectory(string path, string pattern, int depth)
     {
+        if (_appIndex == null) return;
+
         try
         {
             var opt = new EnumerationOptions
@@ -156,8 +166,11 @@ public class ApplicationSearchProvider : ISearchProvider
                 MaxRecursionDepth = depth
             };
 
+            var fileCount = 0;
             foreach (var file in Directory.EnumerateFiles(path, pattern, opt))
             {
+                if (fileCount++ > 500) break;  // Limit to prevent excessive memory
+                
                 try
                 {
                     ApplicationItem? app = file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
@@ -203,7 +216,6 @@ public class ApplicationSearchProvider : ISearchProvider
     {
         try
         {
-            // For .lnk files, use the filename as the app name and the shortcut as both path and executable path
             var name = Path.GetFileNameWithoutExtension(shortcutPath)
                 .Replace(" - Shortcut", "")
                 .Replace("-Shortcut", "")
@@ -291,7 +303,8 @@ public class ApplicationSearchProvider : ISearchProvider
     /// </summary>
     public void ClearIndex()
     {
-        _appIndex.Clear();
+        _appIndex?.Clear();
+        _appIndex = null;
         _hasIndexed = false;
     }
 }

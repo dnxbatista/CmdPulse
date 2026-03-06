@@ -83,7 +83,9 @@ namespace CmdPulse
 
                 // Reset state
                 _viewModel.SearchQuery = string.Empty;
-                _viewModel.SearchResults.Clear();
+                
+                // Clear results using optimized method
+                _viewModel.ClearResults();
 
                 // Position on current monitor (where mouse is)
                 MonitorHelper.CenterWindowOnCurrentMonitor(this);
@@ -105,31 +107,30 @@ namespace CmdPulse
         {
             Hide();
 
-            // Clear search state to free memory
+            // Clear search state and release resources immediately
             _viewModel.SearchQuery = string.Empty;
-            _viewModel.SearchResults.Clear();
+            _viewModel.ClearResults();
 
-            // Clear file indices from all providers when entering background mode
-            foreach (var provider in _viewModel.SearchProviders)
+            // Clear indices and caches asynchronously to avoid UI lag
+            Task.Run(() =>
             {
-                if (provider is FileSearchProvider fileProvider)
-                    fileProvider.ClearIndex();
-                
-                if (provider is ApplicationSearchProvider appProvider)
-                    appProvider.ClearIndex();
-            }
+                // Clear file indices from all providers when entering background mode
+                foreach (var provider in _viewModel.SearchProviders)
+                {
+                    if (provider is FileSearchProvider fileProvider)
+                        fileProvider.ClearIndex();
+                    
+                    if (provider is ApplicationSearchProvider appProvider)
+                        appProvider.ClearIndex();
+                }
 
-            // Clear icon cache to free memory when backgrounded
-            IconExtractor.ClearCache();
+                // Clear icon cache to free memory when backgrounded
+                IconExtractor.ClearCache();
 
-            // Trigger garbage collection after a slight delay to allow resources to be released
-            // Use optimized collection to minimize impact on background thread
-            Task.Delay(100).ContinueWith(_ => 
-            {
-                GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+                // Single optimized GC collection for background mode
+                GC.Collect(2, GCCollectionMode.Optimized, false);
                 GC.WaitForPendingFinalizers();
-                GC.Collect();
-            }, TaskScheduler.FromCurrentSynchronizationContext());
+            });
         }
 
         private void Window_Deactivated(object sender, EventArgs e)
@@ -192,46 +193,23 @@ namespace CmdPulse
             if (App.Settings.ClearIndexOnClose)
             {
                 // Find and clear FileSearchProvider if it exists
-                if (_viewModel.SearchProviders is List<ISearchProvider> providers)
+                if (_viewModel.SearchProviders is IReadOnlyList<ISearchProvider> providers)
                 {
                     var fileProvider = providers.OfType<FileSearchProvider>().FirstOrDefault();
                     fileProvider?.ClearIndex();
+                    
+                    var appProvider = providers.OfType<ApplicationSearchProvider>().FirstOrDefault();
+                    appProvider?.ClearIndex();
                 }
             }
 
-            // Clear all remaining memory
-            _viewModel?.SearchResults.Clear();
-            IconExtractor.ClearCache();
-
-            // Properly dispose resources
+            // Dispose ViewModel
+            _viewModel?.Dispose();
+            
+            // Dispose hotkey manager
             _hotKeyManager?.Dispose();
-            (_viewModel as IDisposable)?.Dispose();
 
             base.OnClosed(e);
-        }
-
-        protected override void OnSourceInitialized(EventArgs e)
-        {
-            base.OnSourceInitialized(e);
-
-            // Alternative: Register hotkey here if Loaded doesn't work
-            if (!_isInitialized)
-            {
-                try
-                {
-                    var helper = new WindowInteropHelper(this);
-                    if (helper.Handle != IntPtr.Zero)
-                    {
-                        _hotKeyManager.Register(helper.Handle);
-                        _isInitialized = true;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"Failed to register hotkey Alt+Space.\n\nError: {ex.Message}",
-                        "Hotkey Registration Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-            }
         }
     }
 }
