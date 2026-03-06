@@ -1,0 +1,56 @@
+﻿using System.Runtime.InteropServices;
+using System.Windows.Interop;
+
+namespace CmdPulse.Services;
+
+/// <summary>
+/// Manages global hotkey registration (Alt + Space)
+/// </summary>
+public class GlobalHotKeyManager : IDisposable
+{
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    private const int HOTKEY_ID = 9000;
+    private const uint MOD_ALT = 0x0001;
+    private const uint VK_SPACE = 0x20;
+    private const int WM_HOTKEY = 0x0312;
+
+    private IntPtr _windowHandle;
+    private HwndSource? _source;
+
+    public event Action? HotKeyPressed;
+
+    public void Register(IntPtr windowHandle)
+    {
+        _windowHandle = windowHandle;
+        
+        if (!RegisterHotKey(_windowHandle, HOTKEY_ID, MOD_ALT, VK_SPACE))
+        {
+            throw new InvalidOperationException("Failed to register hotkey Alt+Space");
+        }
+
+        _source = HwndSource.FromHwnd(_windowHandle);
+        _source?.AddHook(HwndHook);
+    }
+
+    private IntPtr HwndHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID)
+        {
+            HotKeyPressed?.Invoke();
+            handled = true;
+        }
+
+        return IntPtr.Zero;
+    }
+
+    public void Dispose()
+    {
+        _source?.RemoveHook(HwndHook);
+        UnregisterHotKey(_windowHandle, HOTKEY_ID);
+    }
+}

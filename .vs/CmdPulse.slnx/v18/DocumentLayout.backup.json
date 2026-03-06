@@ -1,0 +1,230 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\app.xaml.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\app.xaml.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\settingswindow.xaml.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\settingswindow.xaml.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\themes\\thememanager.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\themes\\thememanager.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\mainwindow.xaml.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\mainwindow.xaml.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\services\\filesearchprovider.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\services\\filesearchprovider.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\cmdpulse.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\cmdpulse.csproj||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\services\\websearchprovider.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\services\\websearchprovider.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\services\\iconextractor.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\services\\iconextractor.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\viewmodels\\mainviewmodel.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\viewmodels\\mainviewmodel.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\mainwindow.xaml||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\mainwindow.xaml||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\services\\applicationsearchprovider.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\services\\applicationsearchprovider.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|c:\\users\\danie\\dev\\projects\\cmdpulse\\cmdpulse\\settings\\appsettings.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{E42DAF86-DE1B-89CE-3EA2-30D6071BA35C}|CmdPulse\\CmdPulse.csproj|solutionrelative:cmdpulse\\settings\\appsettings.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 11,
+          "Children": [
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{1c4feeaa-4718-4aa9-859d-94ce25d182ba}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:128:0:{116d2292-e37d-41cd-a077-ebacac4c8cc4}"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 11,
+              "Title": "AppSettings.cs",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Settings\\AppSettings.cs",
+              "RelativeDocumentMoniker": "CmdPulse\\Settings\\AppSettings.cs",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Settings\\AppSettings.cs",
+              "RelativeToolTip": "CmdPulse\\Settings\\AppSettings.cs",
+              "ViewState": "AgIAAEsAAAAAAAAAAABRwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-03-06T17:15:26.321Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 10,
+              "Title": "ApplicationSearchProvider.cs",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Services\\ApplicationSearchProvider.cs",
+              "RelativeDocumentMoniker": "CmdPulse\\Services\\ApplicationSearchProvider.cs",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Services\\ApplicationSearchProvider.cs",
+              "RelativeToolTip": "CmdPulse\\Services\\ApplicationSearchProvider.cs",
+              "ViewState": "AgIAADMBAAAAAAAAAABRwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-03-06T17:14:30.43Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 9,
+              "Title": "MainWindow.xaml",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\MainWindow.xaml",
+              "RelativeDocumentMoniker": "CmdPulse\\MainWindow.xaml",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\MainWindow.xaml",
+              "RelativeToolTip": "CmdPulse\\MainWindow.xaml",
+              "ViewState": "AgIAAHIAAAAAAAAAAABBwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003549|",
+              "WhenOpened": "2026-03-06T17:13:15.587Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 8,
+              "Title": "MainViewModel.cs",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\ViewModels\\MainViewModel.cs",
+              "RelativeDocumentMoniker": "CmdPulse\\ViewModels\\MainViewModel.cs",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\ViewModels\\MainViewModel.cs",
+              "RelativeToolTip": "CmdPulse\\ViewModels\\MainViewModel.cs",
+              "ViewState": "AgIAABkBAAAAAAAAAMBcwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-03-06T17:12:48.241Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 7,
+              "Title": "IconExtractor.cs",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Services\\IconExtractor.cs",
+              "RelativeDocumentMoniker": "CmdPulse\\Services\\IconExtractor.cs",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Services\\IconExtractor.cs",
+              "RelativeToolTip": "CmdPulse\\Services\\IconExtractor.cs",
+              "ViewState": "AgIAAAIBAAAAAAAAAABRwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-03-06T17:11:46.21Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "SettingsWindow.xaml.cs",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\SettingsWindow.xaml.cs",
+              "RelativeDocumentMoniker": "CmdPulse\\SettingsWindow.xaml.cs",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\SettingsWindow.xaml.cs",
+              "RelativeToolTip": "CmdPulse\\SettingsWindow.xaml.cs",
+              "ViewState": "AgIAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-03-06T16:53:45.301Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "ThemeManager.cs",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Themes\\ThemeManager.cs",
+              "RelativeDocumentMoniker": "CmdPulse\\Themes\\ThemeManager.cs",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Themes\\ThemeManager.cs",
+              "RelativeToolTip": "CmdPulse\\Themes\\ThemeManager.cs",
+              "ViewState": "AgIAADIAAAAAAAAAAAAmwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-03-06T16:50:24.688Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "FileSearchProvider.cs",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Services\\FileSearchProvider.cs",
+              "RelativeDocumentMoniker": "CmdPulse\\Services\\FileSearchProvider.cs",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Services\\FileSearchProvider.cs",
+              "RelativeToolTip": "CmdPulse\\Services\\FileSearchProvider.cs",
+              "ViewState": "AgIAAN8AAAAAAAAAAAAiwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-03-06T16:48:09.179Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "MainWindow.xaml.cs",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\MainWindow.xaml.cs",
+              "RelativeDocumentMoniker": "CmdPulse\\MainWindow.xaml.cs",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\MainWindow.xaml.cs",
+              "RelativeToolTip": "CmdPulse\\MainWindow.xaml.cs",
+              "ViewState": "AgIAALcAAAAAAAAAAAAqwNYAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-03-06T16:30:45.729Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "App.xaml.cs",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\App.xaml.cs",
+              "RelativeDocumentMoniker": "CmdPulse\\App.xaml.cs",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\App.xaml.cs",
+              "RelativeToolTip": "CmdPulse\\App.xaml.cs",
+              "ViewState": "AgIAACEAAAAAAAAAAAAqwA8AAABJAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-03-06T16:30:32.77Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 5,
+              "Title": "CmdPulse.csproj",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\CmdPulse.csproj",
+              "RelativeDocumentMoniker": "CmdPulse\\CmdPulse.csproj",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\CmdPulse.csproj",
+              "RelativeToolTip": "CmdPulse\\CmdPulse.csproj",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000758|",
+              "WhenOpened": "2026-03-06T16:30:20.817Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 6,
+              "Title": "WebSearchProvider.cs",
+              "DocumentMoniker": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Services\\WebSearchProvider.cs",
+              "RelativeDocumentMoniker": "CmdPulse\\Services\\WebSearchProvider.cs",
+              "ToolTip": "C:\\Users\\danie\\dev\\projects\\CmdPulse\\CmdPulse\\Services\\WebSearchProvider.cs",
+              "RelativeToolTip": "CmdPulse\\Services\\WebSearchProvider.cs",
+              "ViewState": "AgIAABoAAAAAAAAAAAAgwE8AAABaAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-03-06T16:23:29.632Z"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

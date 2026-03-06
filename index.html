@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>CmdPulse</title>
+	<meta
+		name="description"
+		content="CmdPulse is a modern, keyboard-first command launcher for Windows, built with .NET 10."
+	/>
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+	<link
+		href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:wght@400;700&display=swap"
+		rel="stylesheet"
+	/>
+	<style>
+		:root {
+			--bg: #ffffff;
+			--fg: #000000;
+			--line: #000000;
+			--muted: #222222;
+			--max-width: 980px;
+			--space-1: 0.5rem;
+			--space-2: 1rem;
+			--space-3: 1.5rem;
+			--space-4: 2rem;
+			--space-5: 3rem;
+		}
+
+		* {
+			box-sizing: border-box;
+			border-radius: 0;
+			margin: 0;
+			padding: 0;
+		}
+
+		html,
+		body {
+			background: var(--bg);
+			color: var(--fg);
+			font-family: "Space Mono", "Courier New", Courier, monospace;
+			min-height: 100%;
+		}
+
+		body {
+			overflow-x: hidden;
+			border: 8px solid var(--line);
+			padding: var(--space-4);
+			animation: bodyIn 700ms ease-out both;
+		}
+
+		.page {
+			max-width: var(--max-width);
+			margin: 0 auto;
+			position: relative;
+		}
+
+		.grid-lines {
+			position: fixed;
+			inset: 0;
+			pointer-events: none;
+			background-image:
+				linear-gradient(to right, rgba(0, 0, 0, 0.045) 1px, transparent 1px),
+				linear-gradient(to bottom, rgba(0, 0, 0, 0.045) 1px, transparent 1px);
+			background-size: 34px 34px;
+			animation: gridShift 14s linear infinite;
+		}
+
+		header {
+			border-bottom: 2px solid var(--line);
+			padding-bottom: var(--space-3);
+			margin-bottom: var(--space-4);
+			animation: rise 700ms ease-out both;
+		}
+
+		.brand {
+			display: flex;
+			align-items: center;
+			gap: var(--space-2);
+			margin-bottom: var(--space-2);
+		}
+
+		.brand img {
+			width: 52px;
+			height: 52px;
+			object-fit: contain;
+			filter: grayscale(100%) contrast(200%);
+			border: 2px solid var(--line);
+			padding: 4px;
+			background: #fff;
+		}
+
+		.eyebrow {
+			font-size: 0.85rem;
+			text-transform: uppercase;
+			letter-spacing: 0.14em;
+		}
+
+		h1,
+		h2 {
+			font-family: "Bebas Neue", Impact, sans-serif;
+			letter-spacing: 0.04em;
+			font-weight: 400;
+		}
+
+		h1 {
+			font-size: clamp(2.8rem, 8vw, 5rem);
+			line-height: 0.95;
+			margin-bottom: var(--space-1);
+		}
+
+		.subtitle {
+			font-size: 1rem;
+			color: var(--muted);
+			max-width: 70ch;
+		}
+
+		.hero-actions {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--space-2);
+			margin-top: var(--space-3);
+		}
+
+		.action-link {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.6rem;
+			padding: 0.55rem 0.8rem;
+			border: 2px solid var(--line);
+			text-decoration: none;
+			font-size: 0.92rem;
+			line-height: 1;
+			background: #fff;
+			transition: transform 170ms ease-out;
+		}
+
+		.action-link:hover,
+		.action-link:focus-visible {
+			transform: translateY(-2px);
+		}
+
+		.action-link img {
+			width: 16px;
+			height: 16px;
+			filter: grayscale(100%) contrast(200%);
+		}
+
+		main {
+			display: grid;
+			gap: var(--space-4);
+		}
+
+		section {
+			border: 2px solid var(--line);
+			padding: var(--space-3);
+			background: #fff;
+			animation: rise 700ms ease-out both;
+		}
+
+		section:nth-child(2) {
+			animation-delay: 120ms;
+		}
+
+		section:nth-child(3) {
+			animation-delay: 220ms;
+		}
+
+		section:nth-child(4) {
+			animation-delay: 320ms;
+		}
+
+		section:nth-child(5) {
+			animation-delay: 420ms;
+		}
+
+		h2 {
+			font-size: clamp(1.6rem, 3vw, 2.2rem);
+			margin-bottom: var(--space-2);
+			border-bottom: 2px solid var(--line);
+			display: inline-block;
+			padding-right: var(--space-2);
+		}
+
+		p,
+		li {
+			font-size: 0.95rem;
+			line-height: 1.7;
+		}
+
+		ul,
+		ol {
+			padding-left: 1.2rem;
+			margin-top: var(--space-2);
+			display: grid;
+			gap: 0.4rem;
+		}
+
+		.feature-grid {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: var(--space-2);
+			margin-top: var(--space-2);
+		}
+
+		.feature-item {
+			border: 2px solid var(--line);
+			padding: 0.8rem;
+			min-height: 85px;
+			animation: rise 700ms ease-out both;
+		}
+
+		.feature-item strong {
+			display: block;
+			font-family: "Bebas Neue", Impact, sans-serif;
+			letter-spacing: 0.04em;
+			font-size: 1.3rem;
+			margin-bottom: 0.25rem;
+		}
+
+		.split {
+			display: grid;
+			grid-template-columns: 1.15fr 0.85fr;
+			gap: var(--space-3);
+			align-items: start;
+		}
+
+		.stat-box {
+			border: 2px solid var(--line);
+			padding: var(--space-2);
+			display: grid;
+			gap: 0.7rem;
+		}
+
+		.stat {
+			display: grid;
+			gap: 0.15rem;
+		}
+
+		.stat-label {
+			font-size: 0.76rem;
+			text-transform: uppercase;
+			letter-spacing: 0.11em;
+		}
+
+		.stat-value {
+			font-family: "Bebas Neue", Impact, sans-serif;
+			font-size: 1.7rem;
+			line-height: 1;
+		}
+
+		code,
+		pre {
+			font-family: "Space Mono", "Courier New", Courier, monospace;
+			font-size: 0.9rem;
+		}
+
+		pre {
+			margin-top: var(--space-2);
+			border: 2px solid var(--line);
+			padding: var(--space-2);
+			overflow-x: auto;
+			background: #fff;
+		}
+
+		a {
+			color: var(--fg);
+			text-decoration: none;
+			border-bottom: 2px solid var(--line);
+		}
+
+		a:hover,
+		a:focus-visible {
+			background: #000;
+			color: #fff;
+			outline: none;
+		}
+
+		footer {
+			margin-top: var(--space-4);
+			padding-top: var(--space-3);
+			border-top: 2px solid var(--line);
+			font-size: 0.9rem;
+			animation: rise 700ms ease-out both;
+			animation-delay: 520ms;
+		}
+
+		@keyframes rise {
+			from {
+				opacity: 0;
+				transform: translateY(10px);
+			}
+			to {
+				opacity: 1;
+				transform: translateY(0);
+			}
+		}
+
+		@keyframes bodyIn {
+			from {
+				opacity: 0;
+			}
+			to {
+				opacity: 1;
+			}
+		}
+
+		@keyframes gridShift {
+			from {
+				background-position: 0 0, 0 0;
+			}
+			to {
+				background-position: 34px 0, 0 34px;
+			}
+		}
+
+		@media (max-width: 700px) {
+			body {
+				border-width: 5px;
+				padding: var(--space-2);
+			}
+
+			section {
+				padding: var(--space-2);
+			}
+
+			.brand img {
+				width: 46px;
+				height: 46px;
+			}
+
+			.feature-grid,
+			.split {
+				grid-template-columns: 1fr;
+			}
+		}
+	</style>
+</head>
+<body>
+	<div class="grid-lines" aria-hidden="true"></div>
+
+	<div class="page">
+		<header>
+			<div class="brand">
+				<img src="assets/logo/logo.png" alt="CmdPulse logo" />
+				<span class="eyebrow">Windows • .NET 10 • Open Source</span>
+			</div>
+			<h1>CmdPulse</h1>
+			<p class="subtitle">
+				CmdPulse is a modern, keyboard-first command launcher for Windows. It helps you move faster by turning command discovery and workflow execution into one clean, responsive interface.
+			</p>
+			<div class="hero-actions">
+				<a class="action-link" href="https://github.com/dnxbatista/CmdPulse" target="_blank" rel="noopener noreferrer">
+					<img src="assets/icons/github.svg" alt="GitHub" />
+					<span>View Repository</span>
+				</a>
+			</div>
+		</header>
+
+		<main>
+			<section aria-labelledby="project-title">
+				<h2 id="project-title">What CmdPulse Is</h2>
+				<p>
+					CmdPulse is built for people who work primarily from the keyboard and want their tools to keep up. Instead of digging through menus, you invoke actions immediately and stay in flow.
+				</p>
+				<p style="margin-top: 0.9rem;">
+					The project is open source, lightweight, and focused on practical speed: quick command lookup, fast execution, and a desktop experience that feels direct.
+				</p>
+			</section>
+
+			<section aria-labelledby="experience-title">
+				<h2 id="experience-title">Built For Speed</h2>
+				<div class="feature-grid">
+					<article class="feature-item">
+						<strong>Instant Discovery</strong>
+						<p>Find and execute commands in seconds without UI friction.</p>
+					</article>
+					<article class="feature-item">
+						<strong>Keyboard-First</strong>
+						<p>Navigation is designed around key input from start to finish.</p>
+					</article>
+					<article class="feature-item">
+						<strong>Lightweight Feel</strong>
+						<p>Desktop-focused and responsive without unnecessary complexity.</p>
+					</article>
+					<article class="feature-item">
+						<strong>Modern Stack</strong>
+						<p>Powered by .NET 10 for a current and maintainable foundation.</p>
+					</article>
+				</div>
+			</section>
+
+			<section aria-labelledby="get-started-title">
+				<h2 id="get-started-title">Get Started</h2>
+				<div class="split">
+					<div>
+						<p>
+							To install CmdPulse, go to the repository Releases page, download the latest installer, run it, and launch CmdPulse from the Start Menu.
+						</p>
+						<p style="margin-top: 0.9rem;">
+							If you prefer building from source, the setup is straightforward with .NET 10 SDK and Git.
+						</p>
+						<pre><code>git clone https://github.com/dnxbatista/CmdPulse.git
+cd CmdPulse
+dotnet restore
+dotnet build
+cd CmdPulse
+dotnet run</code></pre>
+					</div>
+					<aside class="stat-box" aria-label="Project facts">
+						<div class="stat">
+							<span class="stat-label">Platform</span>
+							<span class="stat-value">Windows</span>
+						</div>
+						<div class="stat">
+							<span class="stat-label">Runtime</span>
+							<span class="stat-value">.NET 10</span>
+						</div>
+						<div class="stat">
+							<span class="stat-label">License</span>
+							<span class="stat-value">MIT</span>
+						</div>
+					</aside>
+				</div>
+			</section>
+
+			<section aria-labelledby="community-title">
+				<h2 id="community-title">Open Source Community</h2>
+				<p>
+					Contributions are welcome, from bug reports to feature ideas to code improvements.
+				</p>
+				<p style="margin-top: 0.9rem;"><strong>Development prerequisites:</strong></p>
+				<ul>
+					<li>Windows</li>
+					<li>.NET 10 SDK</li>
+					<li>Git</li>
+				</ul>
+				<ol>
+					<li>Fork the repository.</li>
+					<li>Create a branch: <code>git checkout -b feature/your-feature</code></li>
+					<li>Commit your changes: <code>git commit -m "Add your feature"</code></li>
+					<li>Push your branch: <code>git push origin feature/your-feature</code></li>
+					<li>Open a Pull Request.</li>
+				</ol>
+			</section>
+		</main>
+
+		<footer>
+			<p>
+				<strong>Issues:</strong> If you find a bug or want to request a feature, open an issue in the
+				<a href="https://github.com/dnxbatista/CmdPulse" target="_blank" rel="noopener noreferrer">CmdPulse repository</a>.
+			</p>
+			<p style="margin-top: 0.5rem;"><strong>License:</strong> This project is open source under the MIT License.</p>
+		</footer>
+	</div>
+</body>
+</html>

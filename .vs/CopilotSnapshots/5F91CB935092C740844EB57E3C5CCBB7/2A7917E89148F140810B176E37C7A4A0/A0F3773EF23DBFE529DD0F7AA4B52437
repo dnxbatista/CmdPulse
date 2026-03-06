@@ -1,0 +1,94 @@
+﻿using System.Drawing;
+using System.Windows;
+using System.Windows.Forms;
+using CmdPulse.Settings;
+
+namespace CmdPulse.Services;
+
+/// <summary>
+/// Manages system tray icon and minimize-to-tray functionality
+/// </summary>
+public class TrayIconManager : IDisposable
+{
+    private readonly NotifyIcon _notifyIcon;
+    private readonly MainWindow _mainWindow;
+
+    public TrayIconManager(MainWindow mainWindow)
+    {
+        _mainWindow = mainWindow;
+
+        _notifyIcon = new NotifyIcon
+        {
+            Icon = SystemIcons.Application,
+            Visible = true,
+            Text = "CmdPulse"
+        };
+
+        // Build context menu
+        var contextMenu = new ContextMenuStrip();
+
+        var showItem = new ToolStripMenuItem("Show", null, (s, e) => ShowWindow());
+        var hideItem = new ToolStripMenuItem("Hide", null, (s, e) => HideWindow());
+        var settingsItem = new ToolStripMenuItem("Settings", null, (s, e) => OpenSettings());
+        var separatorItem = new ToolStripSeparator();
+        var exitItem = new ToolStripMenuItem("Exit", null, (s, e) => ExitApp());
+
+        contextMenu.Items.AddRange(new ToolStripItem[]
+        {
+            showItem,
+            hideItem,
+            settingsItem,
+            separatorItem,
+            exitItem
+        });
+
+        _notifyIcon.ContextMenuStrip = contextMenu;
+
+        // Double-click to show window
+        _notifyIcon.DoubleClick += (s, e) =>
+        {
+            if (_mainWindow.IsVisible)
+                HideWindow();
+            else
+                ShowWindow();
+        };
+    }
+
+    public void ShowWindow()
+    {
+        _mainWindow.Dispatcher.Invoke(() =>
+        {
+            _mainWindow.Show();
+            _mainWindow.Activate();
+            _mainWindow.WindowState = WindowState.Normal;
+        });
+    }
+
+    public void HideWindow()
+    {
+        _mainWindow.Dispatcher.Invoke(() =>
+        {
+            _mainWindow.Hide();
+            _mainWindow.WindowState = WindowState.Minimized;
+        });
+    }
+
+    private void OpenSettings()
+    {
+        _mainWindow.Dispatcher.Invoke(() =>
+        {
+            var settingsWindow = new CmdPulse.SettingsWindow();
+            settingsWindow.ShowDialog();
+        });
+    }
+
+    private void ExitApp()
+    {
+        Application.Current.Shutdown();
+    }
+
+    public void Dispose()
+    {
+        _notifyIcon?.Dispose();
+    }
+}

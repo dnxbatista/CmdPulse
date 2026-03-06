@@ -1,0 +1,34 @@
+﻿# CmdPulse
+
+A fast, keyboard-first command utility for Windows, built with `.NET 10`.
+
+## ✨ Overview
+
+`CmdPulse` is an open-source project focused on helping users run commands and workflows quickly through a streamlined interface.
+
+## 🚀 Features
+
+- Fast command discovery and execution
+- Keyboard-first interaction
+- Lightweight and responsive experience
+- Open-source and community-driven
+
+## 📦 Installation
+
+Install `CmdPulse` using the latest installer from the GitHub Releases page:
+
+1. Go to the `Releases` section of this repository.
+2. Download the latest installer file.
+3. Run the installer and follow the setup steps.
+
+## 🛠️ Development
+
+### Prerequisites
+
+- Windows
+- `.NET 10 SDK`
+- Git
+
+### Build and run
+git clone https://github.com/dnxbatista/CmdPulse.git cd CmdPulse dotnet restore dotnet build dotnet run
+

@@ -1,0 +1,100 @@
+﻿<Window x:Class="CmdPulse.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:CmdPulse"
+        xmlns:services="clr-namespace:CmdPulse.Services"
+        mc:Ignorable="d"
+        Title="CmdPulse" 
+        Width="700"
+        MinHeight="80"
+        MaxHeight="500"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        Topmost="True"
+        ShowInTaskbar="False"
+        WindowStartupLocation="Manual"
+        Deactivated="Window_Deactivated"
+        KeyDown="Window_KeyDown">
+
+    <Border Background="{DynamicResource BackgroundBrush}"
+            BorderBrush="{DynamicResource BorderBrush}"
+            BorderThickness="1"
+            CornerRadius="0">
+        <Border.Effect>
+            <DropShadowEffect Color="Black" Opacity="0.3" ShadowDepth="0" BlurRadius="10"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Search Box -->
+            <TextBox Grid.Row="0"
+                     x:Name="SearchBox"
+                     Style="{StaticResource SearchTextBoxStyle}"
+                     Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                     PreviewKeyDown="SearchBox_PreviewKeyDown"/>
+
+            <!-- Results List -->
+            <ListBox Grid.Row="1"
+                     x:Name="ResultsList"
+                     Style="{StaticResource SearchResultsListBoxStyle}"
+                     ItemContainerStyle="{StaticResource SearchResultItemStyle}"
+                     ItemsSource="{Binding SearchResults}"
+                     SelectedIndex="{Binding SelectedIndex}"
+                     SelectedItem="{Binding SelectedResult}"
+                     Visibility="{Binding ResultsVisibility}"
+                     MaxHeight="400">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Icon -->
+                            <Image Grid.Column="0" 
+                                   Grid.Row="0"
+                                   Grid.RowSpan="2"
+                                   Source="{Binding Icon}"
+                                   Width="20" 
+                                   Height="20"
+                                   Margin="0,0,12,0"
+                                   VerticalAlignment="Center"/>
+
+                            <!-- Title -->
+                            <TextBlock Grid.Column="1"
+                                       Grid.Row="0" 
+                                       Text="{Binding Title}"
+                                       Foreground="{StaticResource TextBrush}"
+                                       FontSize="14"
+                                       FontWeight="Medium"
+                                       TextTrimming="CharacterEllipsis"/>
+
+                            <!-- Subtitle -->
+                            <TextBlock Grid.Column="1"
+                                       Grid.Row="1" 
+                                       Text="{Binding Subtitle}"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontSize="11"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,2,0,0"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+    </Border>
+</Window>

@@ -1,0 +1,105 @@
+﻿using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using CmdPulse.Services;
+using CmdPulse.ViewModels;
+
+namespace CmdPulse
+{
+    /// <summary>
+    /// Interaction logic for MainWindow.xaml
+    /// </summary>
+    public partial class MainWindow : Window
+    {
+        private readonly GlobalHotKeyManager _hotKeyManager;
+        private readonly MainViewModel _viewModel;
+
+        public MainWindow()
+        {
+            InitializeComponent();
+
+            _viewModel = new MainViewModel();
+            DataContext = _viewModel;
+
+            _hotKeyManager = new GlobalHotKeyManager();
+            _hotKeyManager.HotKeyPressed += ShowWindow;
+
+            // Hide window initially
+            Hide();
+
+            Loaded += MainWindow_Loaded;
+        }
+
+        private void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            // Register global hotkey (Alt + Space)
+            var helper = new WindowInteropHelper(this);
+            _hotKeyManager.Register(helper.Handle);
+        }
+
+        private void ShowWindow()
+        {
+            Dispatcher.Invoke(() =>
+            {
+                // Reset state
+                _viewModel.SearchQuery = string.Empty;
+                _viewModel.SearchResults.Clear();
+
+                // Show and focus
+                Show();
+                Activate();
+                SearchBox.Focus();
+                SearchBox.SelectAll();
+            });
+        }
+
+        private void HideWindow()
+        {
+            Hide();
+            _viewModel.SearchQuery = string.Empty;
+        }
+
+        private void Window_Deactivated(object sender, EventArgs e)
+        {
+            // Hide when focus is lost
+            HideWindow();
+        }
+
+        private void Window_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                HideWindow();
+                e.Handled = true;
+            }
+        }
+
+        private void SearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            switch (e.Key)
+            {
+                case Key.Down:
+                    _viewModel.MoveDownCommand.Execute(null);
+                    e.Handled = true;
+                    break;
+
+                case Key.Up:
+                    _viewModel.MoveUpCommand.Execute(null);
+                    e.Handled = true;
+                    break;
+
+                case Key.Enter:
+                    _viewModel.ExecuteCommand.Execute(null);
+                    HideWindow();
+                    e.Handled = true;
+                    break;
+            }
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            _hotKeyManager?.Dispose();
+            base.OnClosed(e);
+        }
+    }
+}

@@ -1,0 +1,123 @@
+﻿using System.Data;
+using System.Text.RegularExpressions;
+using System.Windows;
+
+namespace CmdPulse.Services;
+
+/// <summary>
+/// Calculator provider - evaluates mathematical expressions
+/// </summary>
+public class CalculatorProvider : ISearchProvider
+{
+    public string Name => "Calculator";
+    public int Priority => 200; // Higher priority than files
+
+    // Matches expressions like: 2+2, 10*5, 100/4, 2^3, etc.
+    private static readonly Regex CalculatorPattern = new Regex(
+        @"^[\d\s\+\-\*\/\(\)\.\^%]+$",
+        RegexOptions.Compiled
+    );
+
+    public bool CanHandle(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query) || query.Length < 2)
+            return false;
+
+        // Must contain at least one operator
+        if (!query.Any(c => "+-*/%^".Contains(c)))
+            return false;
+
+        // Must match calculator pattern
+        return CalculatorPattern.IsMatch(query);
+    }
+
+    public Task<IEnumerable<SearchResult>> SearchAsync(string query, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            // Clean up the expression
+            var expression = query.Trim();
+
+            // Replace ^ with Math.Pow for exponentiation
+            expression = HandleExponentiation(expression);
+
+            // Evaluate using DataTable.Compute (safe for basic math)
+            var result = EvaluateExpression(expression);
+
+            if (result.HasValue)
+            {
+                var resultStr = FormatResult(result.Value);
+                
+                var searchResult = new SearchResult(
+                    Title: $"= {resultStr}",
+                    Subtitle: $"{query} = {resultStr} (Press Enter to copy)",
+                    Path: resultStr,
+                    Type: SearchResultType.Command,
+                    ExecuteAction: () => CopyToClipboard(resultStr)
+                );
+
+                return Task.FromResult<IEnumerable<SearchResult>>(new[] { searchResult });
+            }
+        }
+        catch
+        {
+            // Invalid expression, return empty
+        }
+
+        return Task.FromResult(Enumerable.Empty<SearchResult>());
+    }
+
+    private double? EvaluateExpression(string expression)
+    {
+        try
+        {
+            // Use DataTable.Compute for safe evaluation
+            var table = new DataTable();
+            var result = table.Compute(expression, null);
+            
+            if (result != null && double.TryParse(result.ToString(), out double value))
+            {
+                return value;
+            }
+        }
+        catch
+        {
+            // Invalid expression
+        }
+
+        return null;
+    }
+
+    private string HandleExponentiation(string expression)
+    {
+        // Replace ^ with Power function
+        // e.g., "2^3" becomes "Power(2, 3)"
+        var pattern = @"(\d+\.?\d*)\s*\^\s*(\d+\.?\d*)";
+        return Regex.Replace(expression, pattern, "Power($1, $2)");
+    }
+
+    private string FormatResult(double value)
+    {
+        // Format nicely - remove unnecessary decimals
+        if (Math.Abs(value % 1) < 0.0000001) // Is integer
+        {
+            return value.ToString("F0");
+        }
+        else
+        {
+            return value.ToString("G"); // General format
+        }
+    }
+
+    private void CopyToClipboard(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+        }
+        catch
+        {
+            // Clipboard access failed
+        }
+    }
+}

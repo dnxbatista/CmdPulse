@@ -1,0 +1,221 @@
+﻿using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Windows.Input;
+using CmdPulse.MVVM;
+
+namespace CmdPulse.ViewModels;
+
+public class SettingsViewModel : INotifyPropertyChanged
+{
+    private readonly AppSettings.AppSettings _settings;
+    private bool _launchAtStartup;
+    private bool _enableCommandSearch;
+    private bool _enableAppSearch;
+    private bool _enableFolderSearch;
+    private bool _enableCalculator;
+    private bool _enableFileSearch;
+    private int _maxSearchResults;
+    private int _windowOpacity;
+    private bool _showNotifications;
+    private bool _indexOnStartup;
+    private int _indexRefreshIntervalMinutes;
+    private string _theme;
+    private bool _clearIndexOnClose;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    protected void OnPropertyChanged([CallerMemberName] string name = "") =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    protected bool SetProperty<T>(ref T backingStore, T value, [CallerMemberName] string propertyName = "")
+    {
+        if (EqualityComparer<T>.Default.Equals(backingStore, value))
+            return false;
+
+        backingStore = value;
+        OnPropertyChanged(propertyName);
+        return true;
+    }
+
+    public bool LaunchAtStartup
+    {
+        get => _launchAtStartup;
+        set
+        {
+            if (SetProperty(ref _launchAtStartup, value))
+                _settings.LaunchAtStartup = value;
+        }
+    }
+
+    public bool EnableCommandSearch
+    {
+        get => _enableCommandSearch;
+        set
+        {
+            if (SetProperty(ref _enableCommandSearch, value))
+                _settings.EnableCommandSearch = value;
+        }
+    }
+
+    public bool EnableAppSearch
+    {
+        get => _enableAppSearch;
+        set
+        {
+            if (SetProperty(ref _enableAppSearch, value))
+                _settings.EnableAppSearch = value;
+        }
+    }
+
+    public bool EnableFolderSearch
+    {
+        get => _enableFolderSearch;
+        set
+        {
+            if (SetProperty(ref _enableFolderSearch, value))
+                _settings.EnableFolderSearch = value;
+        }
+    }
+
+    public bool EnableCalculator
+    {
+        get => _enableCalculator;
+        set
+        {
+            if (SetProperty(ref _enableCalculator, value))
+                _settings.EnableCalculator = value;
+        }
+    }
+
+    public bool EnableFileSearch
+    {
+        get => _enableFileSearch;
+        set
+        {
+            if (SetProperty(ref _enableFileSearch, value))
+                _settings.EnableFileSearch = value;
+        }
+    }
+
+    public int MaxSearchResults
+    {
+        get => _maxSearchResults;
+        set
+        {
+            if (SetProperty(ref _maxSearchResults, value))
+                _settings.MaxSearchResults = value;
+        }
+    }
+
+    public int WindowOpacity
+    {
+        get => _windowOpacity;
+        set
+        {
+            if (SetProperty(ref _windowOpacity, value))
+                _settings.WindowOpacity = value;
+        }
+    }
+
+    public bool ShowNotifications
+    {
+        get => _showNotifications;
+        set
+        {
+            if (SetProperty(ref _showNotifications, value))
+                _settings.ShowNotifications = value;
+        }
+    }
+
+    public bool IndexOnStartup
+    {
+        get => _indexOnStartup;
+        set
+        {
+            if (SetProperty(ref _indexOnStartup, value))
+                _settings.IndexOnStartup = value;
+        }
+    }
+
+    public int IndexRefreshIntervalMinutes
+    {
+        get => _indexRefreshIntervalMinutes;
+        set
+        {
+            if (SetProperty(ref _indexRefreshIntervalMinutes, value))
+                _settings.IndexRefreshIntervalMinutes = value;
+        }
+    }
+
+    public string Theme
+    {
+        get => _theme;
+        set
+        {
+            if (SetProperty(ref _theme, value))
+                _settings.Theme = value;
+        }
+    }
+
+    public bool ClearIndexOnClose
+    {
+        get => _clearIndexOnClose;
+        set
+        {
+            if (SetProperty(ref _clearIndexOnClose, value))
+                _settings.ClearIndexOnClose = value;
+        }
+    }
+
+    public ICommand SaveSettingsCommand { get; }
+    public ICommand ResetSettingsCommand { get; }
+
+    public SettingsViewModel()
+    {
+        _settings = AppSettings.AppSettings.Load();
+        LoadSettings();
+
+        SaveSettingsCommand = new RelayCommand(SaveSettings);
+        ResetSettingsCommand = new RelayCommand(ResetSettings);
+    }
+
+    private void LoadSettings()
+    {
+        _launchAtStartup = _settings.LaunchAtStartup;
+        _enableCommandSearch = _settings.EnableCommandSearch;
+        _enableAppSearch = _settings.EnableAppSearch;
+        _enableFolderSearch = _settings.EnableFolderSearch;
+        _enableCalculator = _settings.EnableCalculator;
+        _enableFileSearch = _settings.EnableFileSearch;
+        _maxSearchResults = _settings.MaxSearchResults;
+        _windowOpacity = _settings.WindowOpacity;
+        _showNotifications = _settings.ShowNotifications;
+        _indexOnStartup = _settings.IndexOnStartup;
+        _indexRefreshIntervalMinutes = _settings.IndexRefreshIntervalMinutes;
+        _theme = _settings.Theme;
+        _clearIndexOnClose = _settings.ClearIndexOnClose;
+    }
+
+    private void SaveSettings()
+    {
+        _settings.Save();
+    }
+
+    private void ResetSettings()
+    {
+        var defaultSettings = new AppSettings.AppSettings();
+        LaunchAtStartup = defaultSettings.LaunchAtStartup;
+        EnableCommandSearch = defaultSettings.EnableCommandSearch;
+        EnableAppSearch = defaultSettings.EnableAppSearch;
+        EnableFolderSearch = defaultSettings.EnableFolderSearch;
+        EnableCalculator = defaultSettings.EnableCalculator;
+        EnableFileSearch = defaultSettings.EnableFileSearch;
+        MaxSearchResults = defaultSettings.MaxSearchResults;
+        WindowOpacity = defaultSettings.WindowOpacity;
+        ShowNotifications = defaultSettings.ShowNotifications;
+        IndexOnStartup = defaultSettings.IndexOnStartup;
+        IndexRefreshIntervalMinutes = defaultSettings.IndexRefreshIntervalMinutes;
+        Theme = defaultSettings.Theme;
+        ClearIndexOnClose = defaultSettings.ClearIndexOnClose;
+    }
+}

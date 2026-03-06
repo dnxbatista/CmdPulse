@@ -1,0 +1,52 @@
+﻿using System.Windows;
+using CmdPulse.Services;
+using CmdPulse.Settings;
+using CmdPulse.Themes;
+
+namespace CmdPulse
+{
+    /// <summary>
+    /// Interaction logic for App.xaml
+    /// </summary>
+    public partial class App : Application
+    {
+        public static AppSettings Settings { get; private set; } = null!;
+        private TrayIconManager? _trayIconManager;
+
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+
+            // Load settings early
+            Settings = AppSettings.Load();
+
+            // Apply dark theme
+            ThemeManager.ApplyTheme(ThemeManager.Theme.Dark);
+
+            // Handle window opacity in MainWindow
+            if (MainWindow is MainWindow mainWindow)
+            {
+                mainWindow.Opacity = Settings.WindowOpacity / 100.0;
+                
+                // Initialize tray icon after main window is loaded
+                mainWindow.Loaded += (s, e) =>
+                {
+                    _trayIconManager = new TrayIconManager(mainWindow);
+                };
+            }
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            // Clear file index on close if enabled
+            if (Settings.ClearIndexOnClose)
+            {
+                // This will be handled by FileSearchProvider.ClearIndex() if it's created
+            }
+
+            _trayIconManager?.Dispose();
+
+            base.OnExit(e);
+        }
+    }
+}

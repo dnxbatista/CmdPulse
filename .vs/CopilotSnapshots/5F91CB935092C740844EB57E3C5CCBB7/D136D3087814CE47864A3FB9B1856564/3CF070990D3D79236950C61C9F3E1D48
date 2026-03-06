@@ -1,0 +1,117 @@
+﻿using System.Runtime.InteropServices;
+using System.Windows;
+
+namespace CmdPulse.Services;
+
+/// <summary>
+/// Helper for multi-monitor positioning
+/// </summary>
+public static class MonitorHelper
+{
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFOEX lpmi);
+
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private struct MONITORINFOEX
+    {
+        public uint Size;
+        public RECT Monitor;
+        public RECT WorkArea;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string DeviceName;
+    }
+
+    /// <summary>
+    /// Gets the work area of the monitor where the mouse cursor is currently located
+    /// </summary>
+    public static (double Left, double Top, double Width, double Height) GetCurrentMonitorBounds()
+    {
+        // Get cursor position
+        if (!GetCursorPos(out POINT cursorPos))
+        {
+            // Fallback to primary monitor
+            return (
+                SystemParameters.WorkArea.Left,
+                SystemParameters.WorkArea.Top,
+                SystemParameters.WorkArea.Width,
+                SystemParameters.WorkArea.Height
+            );
+        }
+
+        // Get monitor handle from cursor position
+        IntPtr hMonitor = MonitorFromPoint(cursorPos, MONITOR_DEFAULTTONEAREST);
+
+        // Get monitor info
+        MONITORINFOEX monitorInfo = new MONITORINFOEX();
+        monitorInfo.Size = (uint)Marshal.SizeOf(typeof(MONITORINFOEX));
+
+        if (GetMonitorInfo(hMonitor, ref monitorInfo))
+        {
+            var workArea = monitorInfo.WorkArea;
+            return (
+                workArea.Left,
+                workArea.Top,
+                workArea.Right - workArea.Left,
+                workArea.Bottom - workArea.Top
+            );
+        }
+
+        // Fallback to primary monitor
+        return (
+            SystemParameters.WorkArea.Left,
+            SystemParameters.WorkArea.Top,
+            SystemParameters.WorkArea.Width,
+            SystemParameters.WorkArea.Height
+        );
+    }
+
+    /// <summary>
+    /// Centers a window on the monitor where the cursor is located
+    /// </summary>
+    public static void CenterWindowOnCurrentMonitor(Window window)
+    {
+        var (left, top, width, height) = GetCurrentMonitorBounds();
+
+        // Use the window's defined dimensions
+        double windowWidth = window.Width;
+        double windowHeight = window.Height;
+
+        // Account for the Border margin (10px on all sides = 20px total)
+        // The visible content is smaller, but we want to center the VISIBLE part
+        // So we offset by half the margin to center the actual content
+        const double borderMargin = 10;
+
+        // Calculate center position for the visible content
+        double centerX = left + (width - windowWidth) / 2 + borderMargin;
+        double centerY = top + (height - windowHeight) / 2 + borderMargin;
+
+        // Apply position
+        window.Left = centerX;
+        window.Top = centerY;
+    }
+}

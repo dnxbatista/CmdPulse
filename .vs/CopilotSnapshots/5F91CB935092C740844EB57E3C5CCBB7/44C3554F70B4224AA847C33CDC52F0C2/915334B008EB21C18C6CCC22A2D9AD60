@@ -1,0 +1,4916 @@
+﻿using System.Collections.Concurrent;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using IWshRuntimeLibrary;
+
+namespace CmdPulse.Services;
+
+/// <summary>
+/// High-performance application search provider
+/// Finds installed applications by friendly name (e.g., "Chrome", "Brave")
+/// </summary>
+public class ApplicationSearchProvider : ISearchProvider
+{
+    private readonly ConcurrentDictionary<string, ApplicationItem> _appIndex = new();
+    private readonly SemaphoreSlim _indexLock = new(1, 1);
+    private bool _isIndexing;
+    private bool _hasIndexed;
+
+    public string Name => "Applications";
+    public int Priority => 300; // Highest priority - apps first
+
+    public bool CanHandle(string query)
+    {
+        // Don't handle if it looks like a file path or calculation
+        if (string.IsNullOrWhiteSpace(query))
+            return false;
+
+        // Don't handle file paths (contains / or \)
+        if (query.Contains('/') || query.Contains('\\'))
+            return false;
+
+        // Don't handle calculations (contains numbers and operators)
+        if (query.Any(c => "+-*/%^".Contains(c)) && query.Any(char.IsDigit))
+            return false;
+
+        // Handle everything else - but will only return top 1 result
+        return true;
+    }
+
+    public async Task<IEnumerable<SearchResult>> SearchAsync(string query, CancellationToken cancellationToken = default)
+    {
+        // Lazy indexing - build index on first search
+        if (!_hasIndexed && !_isIndexing)
+        {
+            _ = Task.Run(() => BuildIndexAsync(), cancellationToken);
+        }
+
+        // Wait if still indexing
+        if (_isIndexing)
+            await Task.Delay(100, cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(query) || _appIndex.IsEmpty)
+            return Enumerable.Empty<SearchResult>();
+
+        var queryLower = query.ToLowerInvariant();
+
+        // Fast search with scoring - ONLY RETURN TOP 1 APP
+        var topApp = _appIndex.Values
+            // .Select(app => new
+            // {
+            //     App = app,
+            //     Score = CalculateScore(app, queryLower)
+            // })
+            // .Where(x => x.Score > 100) // Only show if decent match
+            .OrderByDescending(x => x.Name.StartsWith(queryLower)) // Only take the best match
+            .FirstOrDefault(); // Only take the best match
+
+        if (topApp == null)
+            return Enumerable.Empty<SearchResult>();
+
+        return new[]
+        {
+            new SearchResult(
+                Title: topApp.Name,
+                Subtitle: topApp.Description ?? topApp.Path,
+                Path: topApp.Path,
+                Type: SearchResultType.Application,
+                ExecuteAction: () => LaunchApp(topApp.Path),
+                Icon: IconExtractor.GetIcon(topApp.ExecutablePath ?? topApp.Path, false)
+            )
+        };
+    }
+
+    // private int CalculateScore(ApplicationItem app, string query)
+    // {
+    //     var nameLower = app.Name.ToLowerInvariant();
+    //     var keywordsLower = app.Keywords?.ToLowerInvariant() ?? "";
+    //     int score = 0;
+
+    //     // Exact match - highest priority
+    //     if (nameLower == query)
+    //         score += 10000;
+
+    //     // Starts with
+    //     if (nameLower.StartsWith(query))
+    //         score += 5000;
+
+    //     // Contains in name
+    //     if (nameLower.Contains(query))
+    //         score += 2000;
+
+    //     // Keywords match (e.g., "browser" matches Chrome, Firefox)
+    //     if (keywordsLower.Contains(query))
+    //         score += 1000;
+
+    //     // Fuzzy match
+    //     score += FuzzyMatch(nameLower, query) * 100;
+
+    //     // Boost common apps
+    //     if (IsCommonApp(nameLower))
+    //         score += 500;
+
+    //     return score;
+    // }
+
+    private int FuzzyMatch(string text, string pattern)
+    {
+        int score = 0;
+        int patternIndex = 0;
+
+        for (int i = 0; i < text.Length && patternIndex < pattern.Length; i++)
+        {
+            if (text[i] == pattern[patternIndex])
+            {
+                score++;
+                patternIndex++;
+            }
+        }
+
+        return patternIndex == pattern.Length ? score : 0;
+    }
+
+    private bool IsCommonApp(string name)
+    {
+        string[] commonApps = { "chrome", "firefox", "brave", "edge", "spotify", "discord",
+            "slack", "zoom", "teams", "vscode", "visual studio", "notepad" };
+        return commonApps.Any(app => name.Contains(app));
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
+            return false;
+
+        // Filter out Windows system apps we don't want
+        if (nameLower.Contains("windows performance") || 
+            nameLower.Contains("windows assessment") ||
+            nameLower.Contains("windows kits") ||
+            nameLower.Contains("deployment") ||
+            nameLower.Contains("dumpster"))
+            return false;
+
+        // Filter out crash handlers and reporters
+        if (nameLower.Contains("crash") || nameLower.Contains("reporter") ||
+            nameLower.Contains("handler") || nameLower.Contains("feedback"))
+            return false;
+
+        // Filter out shortcuts in Windows system folders (mostly utilities)
+        if (pathLower.Contains("windows kits") || 
+            pathLower.Contains("windowsapps\\microsoft") ||
+            pathLower.Contains("administrative tools"))
+            return false;
+
+        return true;
+    }
+
+    private async Task BuildIndexAsync()
+    {
+        await _indexLock.WaitAsync();
+        try
+        {
+            _isIndexing = true;
+            _appIndex.Clear();
+
+            // Set low priority for background work
+            var originalPriority = Thread.CurrentThread.Priority;
+            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+
+            try
+            {
+                // Index from multiple sources
+                await Task.WhenAll(
+                    Task.Run(() => IndexStartMenuShortcuts()),
+                    Task.Run(() => IndexCommonLocations())
+                );
+
+                _hasIndexed = true;
+            }
+            finally
+            {
+                Thread.CurrentThread.Priority = originalPriority;
+            }
+        }
+        finally
+        {
+            _isIndexing = false;
+            _indexLock.Release();
+        }
+    }
+
+    private void IndexStartMenuShortcuts()
+    {
+        // Common Start Menu locations
+        var startMenuPaths = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), 
+                "Microsoft\\Windows\\Start Menu\\Programs")
+        };
+
+        foreach (var path in startMenuPaths.Where(Directory.Exists))
+        {
+            IndexDirectory(path, "*.lnk");
+        }
+    }
+
+    private void IndexCommonLocations()
+    {
+        // Common application installation directories
+        var appDirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+        };
+
+        foreach (var dir in appDirs.Where(Directory.Exists))
+        {
+            // Only search top-level and one level deep for performance
+            try
+            {
+                foreach (var subDir in Directory.GetDirectories(dir).Take(50))
+                {
+                    IndexDirectory(subDir, "*.exe", searchDepth: 1);
+                }
+            }
+            catch { /* Skip inaccessible directories */ }
+        }
+    }
+
+    private void IndexDirectory(string path, string pattern, int searchDepth = 5)
+    {
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = true,
+                MaxRecursionDepth = searchDepth
+            };
+
+            foreach (var file in Directory.EnumerateFiles(path, pattern, options))
+            {
+                try
+                {
+                    ApplicationItem? app = null;
+
+                    if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = ParseShortcut(file);
+                    }
+                    else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        app = CreateAppFromExe(file);
+                    }
+
+                    // Smart filtering - only add real, useful applications
+                    if (app != null && !string.IsNullOrWhiteSpace(app.Name) && IsUsefulApplication(app))
+                    {
+                        // Use lowercase name as key to avoid duplicates
+                        _appIndex.TryAdd(app.Name.ToLowerInvariant(), app);
+                    }
+                }
+                catch { /* Skip files we can't process */ }
+            }
+        }
+        catch { /* Skip directories we can't access */ }
+    }
+
+    private bool IsUsefulApplication(ApplicationItem app)
+    {
+        var nameLower = app.Name.ToLowerInvariant();
+        var pathLower = app.Path.ToLowerInvariant();
+
+        // Filter out uninstallers
+        if (nameLower.Contains("uninstall") || nameLower.Contains("unins"))
+            return false;
+
+        // Filter out updaters and helpers
+        if (nameLower.Contains("update") || nameLower.Contains("updater") ||
+            nameLower.Contains("helper") || nameLower.Contains("assistant") ||
+            nameLower.Contains("setup") || nameLower.Contains("installer"))
+            return false;
+
+        // Filter out system utilities
+        if (nameLower.Contains("analyzer") || nameLower.Contains("diagnostic") ||
+            nameLower.Contains("debugger") || nameLower.Contains("profiler") ||
+            nameLower.Contains("monitor") || nameLower.Contains("viewer") ||
+            nameLower.Contains("tool") && !nameLower.Contains("toolbox"))
