@@ -108,46 +108,8 @@ public class CustomCommandProvider : ISearchProvider
                 () => ExecuteCommand("taskmgr.exe")),
 
             // System Utilities
-            new("Settings", "Open Windows Settings", new[] { "settings", "preferences", "system" },
-                () => ExecuteCommand("ms-settings:")),
-
-            new("Device Manager", "Open device manager", new[] { "device", "devices", "hardware" },
-                () => ExecuteCommand("devmgmt.msc")),
-
-            new("Disk Cleanup", "Open disk cleanup", new[] { "cleanup", "disk", "storage" },
-                () => ExecuteCommand("cleanmgr")),
-
-            new("Services", "Open Windows Services", new[] { "services", "service" },
-                () => ExecuteCommand("services.msc")),
-
             new("Registry Editor", "Open Windows Registry", new[] { "registry", "regedit" },
-                () => ExecuteCommand("regedit.exe")),
-
-            new("Event Viewer", "Open Event Viewer", new[] { "events", "logs", "event" },
-                () => ExecuteCommand("eventvwr.exe")),
-
-            new("Resource Monitor", "Open Resource Monitor", new[] { "resources", "monitor", "performance" },
-                () => ExecuteCommand("resmon.exe")),
-
-            new("System Information", "View system info", new[] { "sysinfo", "system", "info" },
-                () => ExecuteCommand("msinfo32.exe")),
-
-            // Network
-            new("Network Settings", "Open network settings", new[] { "network", "wifi", "internet" },
-                () => ExecuteCommand("ms-settings:network")),
-
-            new("WiFi", "Open WiFi settings", new[] { "wifi", "wireless" },
-                () => ExecuteCommand("ms-settings:network-wifi")),
-
-            // Other
-            new("Calculator", "Open Windows Calculator", new[] { "calc", "calculator", "math" },
-                () => ExecuteCommand("calc.exe")),
-
-            new("Notepad", "Open Notepad", new[] { "notepad", "text", "editor" },
-                () => ExecuteCommand("notepad.exe")),
-
-            new("Disk Management", "Open Disk Management", new[] { "disks", "partitions" },
-                () => ExecuteCommand("diskmgmt.msc")),
+                () => ExecuteCommand("regedit.exe"))
         };
     }
 
