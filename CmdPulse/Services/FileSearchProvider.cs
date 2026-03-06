@@ -55,7 +55,8 @@ public class FileSearchProvider : ISearchProvider
                 Subtitle: x.Item.Path,
                 Path: x.Item.Path,
                 Type: x.Item.IsDirectory ? SearchResultType.Folder : SearchResultType.File,
-                ExecuteAction: () => OpenFile(x.Item.Path)
+                ExecuteAction: () => OpenFile(x.Item.Path),
+                Icon: IconExtractor.GetIcon(x.Item.Path, x.Item.IsDirectory)
             ));
 
         return results;

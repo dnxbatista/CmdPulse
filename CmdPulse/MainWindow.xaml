@@ -24,10 +24,9 @@
     <Border Background="{DynamicResource BackgroundBrush}"
             BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="1"
-            CornerRadius="8"
-            Margin="10">
+            CornerRadius="0">
         <Border.Effect>
-            <DropShadowEffect Color="Black" Opacity="0.5" ShadowDepth="0" BlurRadius="20"/>
+            <DropShadowEffect Color="Black" Opacity="0.3" ShadowDepth="0" BlurRadius="10"/>
         </Border.Effect>
 
         <Grid>
@@ -56,19 +55,37 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" 
+                            <!-- Icon -->
+                            <Image Grid.Column="0" 
+                                   Grid.Row="0"
+                                   Grid.RowSpan="2"
+                                   Source="{Binding Icon}"
+                                   Width="20" 
+                                   Height="20"
+                                   Margin="0,0,12,0"
+                                   VerticalAlignment="Center"/>
+
+                            <!-- Title -->
+                            <TextBlock Grid.Column="1"
+                                       Grid.Row="0" 
                                        Text="{Binding Title}"
                                        Foreground="{StaticResource TextBrush}"
                                        FontSize="14"
                                        FontWeight="Medium"
                                        TextTrimming="CharacterEllipsis"/>
 
-                            <TextBlock Grid.Row="1" 
+                            <!-- Subtitle -->
+                            <TextBlock Grid.Column="1"
+                                       Grid.Row="1" 
                                        Text="{Binding Subtitle}"
                                        Foreground="{StaticResource TextSecondaryBrush}"
                                        FontSize="11"

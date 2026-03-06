@@ -1,3 +1,5 @@
+using System.Windows.Media;
+
 namespace CmdPulse.Services;
 
 /// <summary>
@@ -16,7 +18,8 @@ public record SearchResult(
     string Subtitle,
     string Path,
     SearchResultType Type,
-    Action ExecuteAction
+    Action ExecuteAction,
+    ImageSource? Icon = null
 );
 
 public enum SearchResultType

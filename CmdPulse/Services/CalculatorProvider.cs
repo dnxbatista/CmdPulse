@@ -48,7 +48,8 @@ public class CalculatorProvider : ISearchProvider
                     Subtitle: $"{query} = {resultStr} (Press Enter to copy)",
                     Path: resultStr,
                     Type: SearchResultType.Command,
-                    ExecuteAction: () => CopyToClipboard(resultStr)
+                    ExecuteAction: () => CopyToClipboard(resultStr),
+                    Icon: CreateCalculatorIcon()
                 );
 
                 return Task.FromResult<IEnumerable<SearchResult>>(new[] { searchResult });
@@ -211,5 +212,44 @@ public class CalculatorProvider : ISearchProvider
         {
             // Clipboard access failed
         }
+    }
+
+    private static System.Windows.Media.ImageSource? _calculatorIcon;
+
+    private System.Windows.Media.ImageSource CreateCalculatorIcon()
+    {
+        if (_calculatorIcon != null)
+            return _calculatorIcon;
+
+        // Create a simple calculator icon
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(16, 16, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        var visual = new System.Windows.Media.DrawingVisual();
+
+        using (var context = visual.RenderOpen())
+        {
+            // Background
+            context.DrawRectangle(
+                new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 122, 204)),
+                null,
+                new Rect(1, 1, 14, 14)
+            );
+
+            // Calculator symbols (simplified)
+            var pen = new System.Windows.Media.Pen(System.Windows.Media.Brushes.White, 1);
+
+            // Plus sign
+            context.DrawLine(pen, new System.Windows.Point(5, 8), new System.Windows.Point(8, 8));
+            context.DrawLine(pen, new System.Windows.Point(6.5, 6.5), new System.Windows.Point(6.5, 9.5));
+
+            // Equals sign
+            context.DrawLine(pen, new System.Windows.Point(10, 7), new System.Windows.Point(13, 7));
+            context.DrawLine(pen, new System.Windows.Point(10, 9), new System.Windows.Point(13, 9));
+        }
+
+        bitmap.Render(visual);
+        bitmap.Freeze();
+
+        _calculatorIcon = bitmap;
+        return _calculatorIcon;
     }
 }
