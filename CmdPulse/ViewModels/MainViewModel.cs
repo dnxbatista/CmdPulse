@@ -95,9 +95,10 @@ public class MainViewModel : INotifyPropertyChanged
     {
         if (_searchProviders.Count == 0)
         {
-            _searchProviders.Add(new ApplicationSearchProvider()); // Highest priority - apps first!
-            _searchProviders.Add(new CalculatorProvider());        // Calculator second
-            _searchProviders.Add(new FileSearchProvider());        // Files last
+            _searchProviders.Add(new ApplicationSearchProvider()); // Top 1 app first
+            _searchProviders.Add(new CommonFolderSearchProvider()); // Common folders next
+            _searchProviders.Add(new CalculatorProvider()); // Calculator
+            _searchProviders.Add(new FileSearchProvider()); // General file/folder search
         }
     }
 
@@ -137,9 +138,9 @@ public class MainViewModel : INotifyPropertyChanged
 
         if (token.IsCancellationRequested) return;
 
-        // Update UI
+        // Update UI - keep provider order so app/common folder appear first
         SearchResults.Clear();
-        foreach (var result in results.OrderByDescending(r => r.Type).Take(10))
+        foreach (var result in results.Take(10))
         {
             SearchResults.Add(result);
         }
