@@ -95,8 +95,9 @@ public class MainViewModel : INotifyPropertyChanged
     {
         if (_searchProviders.Count == 0)
         {
-            _searchProviders.Add(new CalculatorProvider());  // Lightweight, always loaded
-            _searchProviders.Add(new FileSearchProvider());   // Heavy, lazy indexed
+            _searchProviders.Add(new ApplicationSearchProvider()); // Highest priority - apps first!
+            _searchProviders.Add(new CalculatorProvider());        // Calculator second
+            _searchProviders.Add(new FileSearchProvider());        // Files last
         }
     }
 
