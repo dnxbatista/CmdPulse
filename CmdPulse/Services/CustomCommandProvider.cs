@@ -85,7 +85,7 @@ public class CustomCommandProvider : ISearchProvider
             new("Restart", "Restart your computer", new[] { "reboot", "restart", "restart computer" },
                 () => ExecuteCommand("shutdown /r /t 30")),
 
-            new("Shutdown", "Turn off your computer", new[] { "shutdown", "power off", "turn off" },
+            new("Shutdown", "Turn off your computer", new[] { "shut", "power off", "turn off" },
                 () => ExecuteCommand("shutdown /s /t 30")),
 
             new("Lock", "Lock your computer", new[] { "lock", "lock screen" },

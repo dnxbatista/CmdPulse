@@ -49,10 +49,24 @@
 
             <Border Grid.Row="0"
                     Background="{StaticResource BackgroundBrush}"
-                    BorderThickness="0,0,0,1"
+                    BorderThickness="0,0,0,0"
                     BorderBrush="{StaticResource BorderBrush}"
-                    CornerRadius="16,16,0,0"
+                    CornerRadius="16"
                     Padding="0">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ResultsVisibility}" Value="Visible">
+                                <Setter Property="CornerRadius" Value="16,16,0,0"/>
+                                <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ResultsVisibility}" Value="Collapsed">
+                                <Setter Property="CornerRadius" Value="16"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -66,6 +80,25 @@
                                       FontSize="18"
                                       Symbol="Search24"
                                       IsHitTestVisible="False"/>
+
+                    <TextBlock Grid.Column="0"
+                               Text="Search apps, files, and folders..."
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               FontSize="17"
+                               VerticalAlignment="Center"
+                               Margin="44,0,16,0"
+                               IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ElementName=SearchBox, Path=Text}" Value="">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
 
                     <TextBox Grid.Column="0"
                              x:Name="SearchBox"
@@ -123,6 +156,7 @@
             <Border Grid.Row="1"
                     Background="{StaticResource BackgroundBrush}"
                     CornerRadius="0,0,16,16"
+                    ClipToBounds="True"
                     Visibility="{Binding ResultsVisibility}">
                 <ListBox x:Name="ResultsList"
                          Style="{StaticResource SearchResultsListBoxStyle}"
