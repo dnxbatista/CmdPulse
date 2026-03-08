@@ -59,14 +59,13 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Column="0"
-                               Margin="16,0,0,0"
-                               VerticalAlignment="Center"
-                               Foreground="{StaticResource TextSecondaryBrush}"
-                               FontSize="18"
-                               FontFamily="Segoe MDL2 Assets"
-                               Text="&#xE721;"
-                               IsHitTestVisible="False"/>
+                    <wpfui:SymbolIcon Grid.Column="0"
+                                      Margin="16,0,0,0"
+                                      VerticalAlignment="Center"
+                                      Foreground="{StaticResource TextSecondaryBrush}"
+                                      FontSize="18"
+                                      Symbol="Search24"
+                                      IsHitTestVisible="False"/>
 
                     <TextBox Grid.Column="0"
                              x:Name="SearchBox"
@@ -87,12 +86,12 @@
                             Background="Transparent"
                             BorderThickness="0"
                             Foreground="{StaticResource TextSecondaryBrush}"
-                            FontSize="16"
-                            FontFamily="Segoe MDL2 Assets"
-                            Content="&#xE713;"
                             Click="SettingsButton_Click"
                             Cursor="Hand"
                             ToolTip="Settings">
+                        <Button.Content>
+                            <wpfui:SymbolIcon Symbol="Settings24" FontSize="16"/>
+                        </Button.Content>
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border Background="{TemplateBinding Background}"
@@ -152,23 +151,15 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
-                                <Border Grid.Column="0"
-                                        Width="34"
-                                        Height="34"
-                                        CornerRadius="10"
-                                        Margin="0,0,12,0"
-                                        VerticalAlignment="Center"
-                                        BorderBrush="{StaticResource BorderBrush}"
-                                        BorderThickness="1"
-                                        Background="{StaticResource SurfaceBrush}">
-                                    <Image Source="{Binding Icon}"
-                                           Width="20"
-                                           Height="20"
-                                           VerticalAlignment="Center"
-                                           HorizontalAlignment="Center"
-                                           RenderOptions.BitmapScalingMode="HighQuality"
-                                           CacheMode="BitmapCache"/>
-                                </Border>
+                                <Image Grid.Column="0"
+                                       Source="{Binding Icon}"
+                                       Width="28"
+                                       Height="28"
+                                       Margin="2,0,14,0"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Center"
+                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                       CacheMode="BitmapCache"/>
 
                                 <TextBlock Grid.Column="1"
                                            Text="{Binding Title}"

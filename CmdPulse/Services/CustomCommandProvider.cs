@@ -158,28 +158,23 @@ public class CustomCommandProvider : ISearchProvider
 
     private static System.Windows.Media.ImageSource CreateCommandIcon(CustomCommand cmd)
     {
-        // Create a simple command icon (terminal/console style)
-        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
-            20, 20, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
-        var visual = new System.Windows.Media.DrawingVisual();
-
-        using (var context = visual.RenderOpen())
+        var symbolName = cmd.Name.ToLowerInvariant() switch
         {
-            // Background - teal/cyan for commands
-            context.DrawRectangle(
-                new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 153, 153)),
-                null,
-                new System.Windows.Rect(1, 1, 18, 18));
+            "settings" => "Settings24",
+            "close" => "Dismiss24",
+            "restart" => "ArrowClockwise24",
+            "shutdown" => "Power24",
+            "lock" => "LockClosed24",
+            "sleep" => "Sleep24",
+            "cancel shutdown" => "ArrowUndo24",
+            "command prompt" => "WindowConsole24",
+            "powershell" => "WindowDevTools24",
+            "task manager" => "TaskListSquare24",
+            "registry editor" => "DataUsageEdit24",
+            _ => "Search24"
+        };
 
-            // Terminal cursor symbol
-            var pen = new System.Windows.Media.Pen(System.Windows.Media.Brushes.White, 1.2);
-            context.DrawLine(pen, new System.Windows.Point(5, 10), new System.Windows.Point(10, 10));
-            context.DrawLine(pen, new System.Windows.Point(10, 8), new System.Windows.Point(10, 12));
-        }
-
-        bitmap.Render(visual);
-        bitmap.Freeze();
-        return bitmap;
+        return FluentIconFactory.Create(symbolName, 20);
     }
 
     /// <summary>

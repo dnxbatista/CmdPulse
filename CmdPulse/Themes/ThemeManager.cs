@@ -18,7 +18,21 @@ public static class ThemeManager
     public static void ApplyTheme(Theme theme)
     {
         var dictionaries = Application.Current.Resources.MergedDictionaries;
-        dictionaries.Clear();
+
+        // Remove only CmdPulse theme dictionaries and keep external dictionaries (like WPF-UI controls/icons)
+        for (int i = dictionaries.Count - 1; i >= 0; i--)
+        {
+            var source = dictionaries[i].Source?.OriginalString;
+            if (string.IsNullOrWhiteSpace(source))
+                continue;
+
+            if (source.Contains("Themes/DarkTheme.xaml", StringComparison.OrdinalIgnoreCase)
+                || source.Contains("Themes/LightTheme.xaml", StringComparison.OrdinalIgnoreCase)
+                || source.Contains("Themes/ComboBoxStyles.xaml", StringComparison.OrdinalIgnoreCase))
+            {
+                dictionaries.RemoveAt(i);
+            }
+        }
 
         var themeUri = theme switch
         {
@@ -28,12 +42,10 @@ public static class ThemeManager
         };
 
         dictionaries.Add(new ResourceDictionary { Source = themeUri });
-        
-        // Add ComboBox styles
+
         var comboBoxStylesUri = new Uri("Themes/ComboBoxStyles.xaml", UriKind.Relative);
-        var comboBoxDictionary = new ResourceDictionary { Source = comboBoxStylesUri };
-        dictionaries.Add(comboBoxDictionary);
-        
+        dictionaries.Add(new ResourceDictionary { Source = comboBoxStylesUri });
+
         // Force refresh of all windows with the new theme
         RefreshAllWindows();
     }
