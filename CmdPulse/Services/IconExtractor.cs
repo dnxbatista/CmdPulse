@@ -24,6 +24,11 @@ public static class IconExtractor
     private const int MAX_EXE_CACHE_SIZE = 15;  // Reduced from 30
     private const int MAX_EXTENSION_CACHE_SIZE = 10;  // Reduced from 20
 
+    private static bool RequiresPerFileIconCache(string extension)
+    {
+        return extension is ".exe" or ".lnk";
+    }
+
     [DllImport("shell32.dll", CharSet = CharSet.Auto)]
     private static extern IntPtr SHGetFileInfo(
         string pszPath,
@@ -62,8 +67,8 @@ public static class IconExtractor
 
             var extension = Path.GetExtension(path)?.ToLowerInvariant() ?? string.Empty;
 
-            // For .exe files, extract the specific icon
-            if (extension == ".exe")
+            // For executable/shortcut files, extract and cache per file path
+            if (RequiresPerFileIconCache(extension))
             {
                 lock (_cacheLock)
                 {
@@ -78,19 +83,21 @@ public static class IconExtractor
                     // Cleanup dead references first
                     CleanupDeadReferences();
 
-                    var exeIcons = _iconCache.Keys.Where(k => k.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).Count();
+                    var perFileIcons = _iconCache.Keys.Count(k => k.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                                                            || k.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase));
 
-                    if (exeIcons < MAX_EXE_CACHE_SIZE)
+                    if (perFileIcons < MAX_EXE_CACHE_SIZE)
                     {
                         _iconCache[path] = new WeakReference<ImageSource>(icon);
                     }
                     else
                     {
                         // Remove oldest entry
-                        var firstExe = _iconCache.Keys.FirstOrDefault(k => k.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
-                        if (firstExe != null)
+                        var firstPerFile = _iconCache.Keys.FirstOrDefault(k => k.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                                                                             || k.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase));
+                        if (firstPerFile != null)
                         {
-                            _iconCache.Remove(firstExe);
+                            _iconCache.Remove(firstPerFile);
                             _iconCache[path] = new WeakReference<ImageSource>(icon);
                         }
                     }
@@ -254,8 +261,8 @@ public static class IconExtractor
         }
         _folderIcon = null;
         _fileIcon = null;
-        
+
         // Request GC for large object heap where images live
-        GC.Collect(2, GCCollectionMode.Aggressive, false);
+        GC.Collect(2, GCCollectionMode.Aggressive, true);
     }
 }
