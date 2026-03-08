@@ -98,11 +98,7 @@ namespace CmdPulse
             var settingsItem = new System.Windows.Controls.MenuItem { Header = "Settings" };
             settingsItem.Click += (s, e) =>
             {
-                var settingsWindow = new SettingsWindow
-                {
-                    Owner = MainWindow
-                };
-                settingsWindow.ShowDialog();
+                SettingsWindow.ShowSettings(MainWindow);
             };
             contextMenu.Items.Add(settingsItem);
 

@@ -147,8 +147,10 @@ public class CustomCommandProvider : ISearchProvider
 
     private static void OpenSettingsWindow()
     {
-        var settingsWindow = new SettingsWindow();
-        settingsWindow.ShowDialog();
+        if (System.Windows.Application.Current.MainWindow is MainWindow mainWindow)
+        {
+            SettingsWindow.ShowSettings(mainWindow);
+        }
     }
 
     private static void CloseApp()

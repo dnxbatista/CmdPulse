@@ -172,10 +172,7 @@ namespace CmdPulse
 
         private void SettingsButton_Click(object sender, RoutedEventArgs e)
         {
-            var settingsWindow = new SettingsWindow();
-            settingsWindow.Owner = this;
-            settingsWindow.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            settingsWindow.ShowDialog();
+            SettingsWindow.ShowSettings(this);
             
             // Reload settings after settings window closes
             UpdateSettings();
