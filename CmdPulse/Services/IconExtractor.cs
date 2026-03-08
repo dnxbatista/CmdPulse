@@ -23,6 +23,7 @@ public static class IconExtractor
     // Reduced cache sizes for minimal memory footprint
     private const int MAX_EXE_CACHE_SIZE = 15;  // Reduced from 30
     private const int MAX_EXTENSION_CACHE_SIZE = 10;  // Reduced from 20
+    private const int ICON_SIZE = 32;
 
     private static bool RequiresPerFileIconCache(string extension)
     {
@@ -51,6 +52,7 @@ public static class IconExtractor
 
     private const uint SHGFI_ICON = 0x000000100;
     private const uint SHGFI_SMALLICON = 0x000000001;
+    private const uint SHGFI_LARGEICON = 0x000000000;
     private const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
     private const uint FILE_ATTRIBUTE_NORMAL = 0x00000080;
     private const uint FILE_ATTRIBUTE_DIRECTORY = 0x00000010;
@@ -152,7 +154,7 @@ public static class IconExtractor
     private static ImageSource ExtractIcon(string path, bool isDirectory, bool useFileAttributes)
     {
         SHFILEINFO shinfo = new SHFILEINFO();
-        uint flags = SHGFI_ICON | SHGFI_SMALLICON;
+        uint flags = SHGFI_ICON | SHGFI_LARGEICON;
         uint attributes = isDirectory ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
 
         if (useFileAttributes)
@@ -167,12 +169,11 @@ public static class IconExtractor
             try
             {
                 Icon icon = Icon.FromHandle(shinfo.hIcon);
-                
-                // Use lower DPI (72 instead of 96) to save memory
+
                 ImageSource imageSource = Imaging.CreateBitmapSourceFromHIcon(
                     icon.Handle,
                     Int32Rect.Empty,
-                    BitmapSizeOptions.FromWidthAndHeight(16, 16)); // Fixed size for consistency
+                    BitmapSizeOptions.FromWidthAndHeight(ICON_SIZE, ICON_SIZE));
 
                 imageSource.Freeze();
 
@@ -196,17 +197,16 @@ public static class IconExtractor
 
     private static ImageSource CreateFolderIcon()
     {
-        // Use smaller bitmap for memory efficiency
-        var bitmap = new RenderTargetBitmap(16, 16, 72, 72, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(ICON_SIZE, ICON_SIZE, 96, 96, PixelFormats.Pbgra32);
         var visual = new DrawingVisual();
 
         using (var context = visual.RenderOpen())
         {
-            var scale = 16.0 / 24.0;
-            
+            var scale = ICON_SIZE / 24.0;
+
             var brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 181, 246));
             var pen = new System.Windows.Media.Pen(
-                new SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 122, 204)), 0.8);
+                new SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 122, 204)), Math.Max(0.8, scale));
 
             var folderGeometry = new StreamGeometry();
             using (var ctx = folderGeometry.Open())
@@ -223,8 +223,8 @@ public static class IconExtractor
             folderGeometry.Freeze();
 
             context.DrawGeometry(brush, pen, folderGeometry);
-            context.DrawLine(pen, 
-                new System.Windows.Point(2 * scale, 11 * scale), 
+            context.DrawLine(pen,
+                new System.Windows.Point(2 * scale, 11 * scale),
                 new System.Windows.Point(22 * scale, 11 * scale));
         }
 
@@ -236,15 +236,16 @@ public static class IconExtractor
 
     private static ImageSource CreateDefaultFileIcon()
     {
-        var bitmap = new RenderTargetBitmap(16, 16, 72, 72, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(ICON_SIZE, ICON_SIZE, 96, 96, PixelFormats.Pbgra32);
         var visual = new DrawingVisual();
 
         using (var context = visual.RenderOpen())
         {
+            var scale = ICON_SIZE / 16.0;
             var brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(200, 200, 200));
             var wmPen = new System.Windows.Media.Pen(
-                new SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 100, 100)), 0.8);
-            context.DrawRectangle(brush, wmPen, new Rect(2, 2, 12, 12));
+                new SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 100, 100)), 0.8 * scale);
+            context.DrawRectangle(brush, wmPen, new Rect(2 * scale, 2 * scale, 12 * scale, 12 * scale));
         }
 
         bitmap.Render(visual);
