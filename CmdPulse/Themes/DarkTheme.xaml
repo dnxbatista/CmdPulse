@@ -2,19 +2,18 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:wpfui="http://schemas.lepo.co/wpfui/2022/xaml">
 
-    <!-- Extended Dark Theme Colors - Modern Fluent Design -->
-    <Color x:Key="BackgroundColor">#0F0F0F</Color>
-    <Color x:Key="SurfaceColor">#1A1A1A</Color>
-    <Color x:Key="SurfaceSecondaryColor">#252526</Color>
-    <Color x:Key="PrimaryColor">#0078D4</Color>
+    <!-- Monochrome theme colors -->
+    <Color x:Key="BackgroundColor">#0A0A0A</Color>
+    <Color x:Key="SurfaceColor">#121212</Color>
+    <Color x:Key="SurfaceSecondaryColor">#1C1C1C</Color>
+    <Color x:Key="PrimaryColor">#F5F5F5</Color>
     <Color x:Key="TextColor">#FFFFFF</Color>
-    <Color x:Key="TextSecondaryColor">#B4B4B4</Color>
-    <Color x:Key="BorderColor">#333333</Color>
-    <Color x:Key="HoverColor">#282828</Color>
-    <Color x:Key="SelectedColor">#1084D7</Color>
-    <Color x:Key="FocusColor">#0078D4</Color>
+    <Color x:Key="TextSecondaryColor">#CFCFCF</Color>
+    <Color x:Key="BorderColor">#4A4A4A</Color>
+    <Color x:Key="HoverColor">#232323</Color>
+    <Color x:Key="SelectedColor">#2D2D2D</Color>
+    <Color x:Key="FocusColor">#FFFFFF</Color>
 
-    <!-- Brushes -->
     <SolidColorBrush x:Key="BackgroundBrush" Color="{StaticResource BackgroundColor}"/>
     <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}"/>
     <SolidColorBrush x:Key="SurfaceSecondaryBrush" Color="{StaticResource SurfaceSecondaryColor}"/>
@@ -26,7 +25,6 @@
     <SolidColorBrush x:Key="SelectedBrush" Color="{StaticResource SelectedColor}"/>
     <SolidColorBrush x:Key="FocusBrush" Color="{StaticResource FocusColor}"/>
 
-    <!-- TextBox Style - Fluent Design -->
     <Style x:Key="SearchTextBoxStyle" TargetType="TextBox">
         <Setter Property="Background" Value="{StaticResource BackgroundBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
@@ -36,9 +34,9 @@
         <Setter Property="FontWeight" Value="Normal"/>
         <Setter Property="FontFamily" Value="Segoe UI"/>
         <Setter Property="Padding" Value="20,16"/>
-        <Setter Property="CaretBrush" Value="{StaticResource PrimaryBrush}"/>
-        <Setter Property="SelectionBrush" Value="{StaticResource PrimaryBrush}"/>
-        <Setter Property="SelectionOpacity" Value="0.6"/>
+        <Setter Property="CaretBrush" Value="{StaticResource TextBrush}"/>
+        <Setter Property="SelectionBrush" Value="{StaticResource SurfaceSecondaryBrush}"/>
+        <Setter Property="SelectionOpacity" Value="1"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
@@ -50,7 +48,7 @@
                                 <DropShadowEffect ShadowDepth="0" BlurRadius="0" Opacity="0"/>
                             </Border.Effect>
                         </Border>
-                        <ScrollViewer x:Name="PART_ContentHost" 
+                        <ScrollViewer x:Name="PART_ContentHost"
                                       Margin="{TemplateBinding Padding}"
                                       VerticalAlignment="Center"
                                       VerticalScrollBarVisibility="Hidden"
@@ -61,7 +59,6 @@
         </Setter>
     </Style>
 
-    <!-- ListBox Style - Fluent Design -->
     <Style x:Key="SearchResultsListBoxStyle" TargetType="ListBox">
         <Setter Property="Background" Value="{StaticResource BackgroundBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
@@ -72,29 +69,63 @@
         <Setter Property="Margin" Value="0"/>
     </Style>
 
-    <!-- ListBoxItem Style - Fluent Design with Animations -->
     <Style x:Key="SearchResultItemStyle" TargetType="ListBoxItem">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="Padding" Value="16,10"/>
         <Setter Property="Margin" Value="8,4"/>
         <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <ScaleTransform ScaleX="1" ScaleY="1"/>
+            </Setter.Value>
+        </Setter>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                    <Border Background="{TemplateBinding Background}"
+                    <Border x:Name="ItemBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="Transparent"
+                            BorderThickness="1"
                             Padding="{TemplateBinding Padding}"
                             Margin="{TemplateBinding Margin}"
-                            CornerRadius="6">
+                            CornerRadius="12">
                         <ContentPresenter/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Background" Value="{StaticResource HoverBrush}"/>
+                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter Property="Background" Value="{StaticResource SelectedBrush}"/>
+                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}"/>
                         </Trigger>
+                        <EventTrigger RoutedEvent="MouseEnter">
+                            <BeginStoryboard>
+                                <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX"
+                                                     To="1.01"
+                                                     Duration="0:0:0.12"/>
+                                    <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY"
+                                                     To="1.01"
+                                                     Duration="0:0:0.12"/>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                        <EventTrigger RoutedEvent="MouseLeave">
+                            <BeginStoryboard>
+                                <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX"
+                                                     To="1"
+                                                     Duration="0:0:0.12"/>
+                                    <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY"
+                                                     To="1"
+                                                     Duration="0:0:0.12"/>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

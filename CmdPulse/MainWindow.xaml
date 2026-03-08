@@ -28,32 +28,30 @@
         SnapsToDevicePixels="True">
 
     <Grid>
-        <!-- Outer border with acrylic-like effect -->
-        <Border Background="#0F0F0F"
+        <Border Background="{StaticResource BackgroundBrush}"
                 BorderThickness="1"
-                BorderBrush="#333333"
-                CornerRadius="12">
+                BorderBrush="{StaticResource BorderBrush}"
+                CornerRadius="16">
             <Border.Effect>
-                <DropShadowEffect Color="Black" 
-                                  Opacity="0.4" 
-                                  ShadowDepth="8" 
-                                  BlurRadius="20"
+                <DropShadowEffect Color="Black"
+                                  Opacity="0.5"
+                                  ShadowDepth="10"
+                                  BlurRadius="24"
                                   RenderingBias="Performance"/>
             </Border.Effect>
         </Border>
 
-        <!-- Main Content Grid -->
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Search Box Container -->
             <Border Grid.Row="0"
-                    Background="#0F0F0F"
+                    Background="{StaticResource BackgroundBrush}"
                     BorderThickness="0,0,0,1"
-                    BorderBrush="#333333"
+                    BorderBrush="{StaticResource BorderBrush}"
+                    CornerRadius="16,16,0,0"
                     Padding="0">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -61,17 +59,15 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Search Icon -->
                     <TextBlock Grid.Column="0"
                                Margin="16,0,0,0"
                                VerticalAlignment="Center"
-                               Foreground="#808080"
+                               Foreground="{StaticResource TextSecondaryBrush}"
                                FontSize="18"
                                FontFamily="Segoe MDL2 Assets"
                                Text="&#xE721;"
                                IsHitTestVisible="False"/>
 
-                    <!-- Search TextBox -->
                     <TextBox Grid.Column="0"
                              x:Name="SearchBox"
                              Style="{StaticResource SearchTextBoxStyle}"
@@ -82,16 +78,15 @@
                              Padding="0,16"
                              FontSize="17"
                              FontWeight="Normal"
-                             Foreground="#FFFFFF"/>
+                             Foreground="{StaticResource TextBrush}"/>
 
-                    <!-- Settings Button -->
                     <Button Grid.Column="1"
                             Width="40"
                             Height="40"
                             Margin="0,0,8,0"
                             Background="Transparent"
                             BorderThickness="0"
-                            Foreground="#B4B4B4"
+                            Foreground="{StaticResource TextSecondaryBrush}"
                             FontSize="16"
                             FontFamily="Segoe MDL2 Assets"
                             Content="&#xE713;"
@@ -101,19 +96,23 @@
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border Background="{TemplateBinding Background}"
-                                        BorderThickness="0"
-                                        CornerRadius="6"
+                                        BorderThickness="1"
+                                        BorderBrush="Transparent"
+                                        CornerRadius="10"
                                         Padding="8">
                                     <ContentPresenter HorizontalAlignment="Center"
                                                       VerticalAlignment="Center"/>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="#282828"/>
-                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                        <Setter Property="Background" Value="{StaticResource HoverBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                                        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
                                     </Trigger>
                                     <Trigger Property="IsPressed" Value="True">
-                                        <Setter Property="Background" Value="#1084D7"/>
+                                        <Setter Property="Background" Value="{StaticResource SurfaceSecondaryBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}"/>
+                                        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
@@ -122,11 +121,10 @@
                 </Grid>
             </Border>
 
-            <!-- Results List Container -->
             <Border Grid.Row="1"
-                    Background="#0F0F0F"
+                    Background="{StaticResource BackgroundBrush}"
+                    CornerRadius="0,0,16,16"
                     Visibility="{Binding ResultsVisibility}">
-                <!-- Results ListBox - OPTIMIZED with VirtualizingStackPanel -->
                 <ListBox x:Name="ResultsList"
                          Style="{StaticResource SearchResultsListBoxStyle}"
                          ItemContainerStyle="{StaticResource SearchResultItemStyle}"
@@ -139,7 +137,7 @@
                          VirtualizingPanel.ScrollUnit="Pixel"
                          VirtualizingPanel.CacheLength="1,1"
                          VirtualizingPanel.CacheLengthUnit="Page"
-                         Padding="4,8">
+                         Padding="6,8">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
                             <VirtualizingStackPanel/>
@@ -153,21 +151,16 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
 
-                                <!-- Icon -->
                                 <Border Grid.Column="0"
-                                        Grid.Row="0"
-                                        Grid.RowSpan="2"
-                                        Width="32"
-                                        Height="32"
-                                        CornerRadius="4"
+                                        Width="34"
+                                        Height="34"
+                                        CornerRadius="10"
                                         Margin="0,0,12,0"
                                         VerticalAlignment="Center"
-                                        Background="#1A1A1A">
+                                        BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1"
+                                        Background="{StaticResource SurfaceBrush}">
                                     <Image Source="{Binding Icon}"
                                            Width="20"
                                            Height="20"
@@ -177,39 +170,26 @@
                                            CacheMode="BitmapCache"/>
                                 </Border>
 
-                                <!-- Title -->
                                 <TextBlock Grid.Column="1"
-                                           Grid.Row="0"
                                            Text="{Binding Title}"
-                                           Foreground="#FFFFFF"
+                                           Foreground="{StaticResource TextBrush}"
                                            FontSize="14"
                                            FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center"/>
 
-                                <!-- Subtitle -->
-                                <TextBlock Grid.Column="1"
-                                           Grid.Row="1"
-                                           Text="{Binding Subtitle}"
-                                           Foreground="#808080"
-                                           FontSize="12"
-                                           TextTrimming="CharacterEllipsis"
-                                           Margin="0,2,0,0"/>
-
-                                <!-- Type Badge -->
                                 <Border Grid.Column="2"
-                                        Grid.Row="0"
-                                        Grid.RowSpan="2"
-                                        Padding="6,4"
+                                        Padding="8,4"
                                         VerticalAlignment="Center"
                                         Margin="12,0,0,0"
-                                        Background="#252526"
-                                        Opacity="0.9">
+                                        CornerRadius="8"
+                                        BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1"
+                                        Background="{StaticResource SurfaceSecondaryBrush}">
                                     <TextBlock Text="{Binding Type}"
-                                               Foreground="#B4B4B4"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
                                                FontSize="10"
-                                               FontWeight="SemiBold"
-                                               Opacity="0.7"/>
+                                               FontWeight="SemiBold"/>
                                 </Border>
                             </Grid>
                         </DataTemplate>
@@ -217,10 +197,9 @@
                 </ListBox>
             </Border>
 
-            <!-- Empty State Message -->
             <TextBlock Grid.Row="1"
                        Text="No results found"
-                       Foreground="#606060"
+                       Foreground="{StaticResource TextSecondaryBrush}"
                        FontSize="14"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
