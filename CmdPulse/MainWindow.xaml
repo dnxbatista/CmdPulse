@@ -29,16 +29,9 @@
 
     <Grid>
         <Border Background="{StaticResource BackgroundBrush}"
-                BorderThickness="1"
+                BorderThickness="0"
                 BorderBrush="{StaticResource BorderBrush}"
                 CornerRadius="16">
-            <Border.Effect>
-                <DropShadowEffect Color="Black"
-                                  Opacity="0.5"
-                                  ShadowDepth="10"
-                                  BlurRadius="24"
-                                  RenderingBias="Performance"/>
-            </Border.Effect>
         </Border>
 
         <Grid>
