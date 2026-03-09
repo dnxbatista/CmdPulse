@@ -26,7 +26,6 @@ namespace CmdPulse
         private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
         private const int DWMWA_BACKDROP_TYPE = 38;
         private const int DWMWA_CAPTION_COLOR = 35;
-        private const int DWMWA_SHADOW = 2; // Disable shadow
         private const int CORNER_ROUND = 2;
         private const int BACKDROP_MICA = 2;
         private const int BACKDROP_ACRYLIC = 3;
@@ -36,17 +35,6 @@ namespace CmdPulse
 
         [DllImport("dwmapi.dll", PreserveSig = false)]
         private static extern void DwmSetWindowAttributeUint(IntPtr hwnd, int attr, ref uint attrValue, int attrSize);
-
-        [DllImport("user32.dll")]
-        private static extern int SetWindowCompositeAttribute(IntPtr hwnd, ref WindowCompositeAttributeData data);
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct WindowCompositeAttributeData
-        {
-            public int Attribute;
-            public IntPtr Data;
-            public int Size;
-        }
 
         public MainWindow()
         {
@@ -127,17 +115,6 @@ namespace CmdPulse
                 // Apply rounded corners
                 int cornerType = CORNER_ROUND;
                 DwmSetWindowAttributeInt(_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerType, sizeof(int));
-
-                // Disable window shadow for clean appearance
-                try
-                {
-                    int disableShadow = 0;
-                    DwmSetWindowAttributeInt(_hwnd, DWMWA_SHADOW, ref disableShadow, sizeof(int));
-                }
-                catch
-                {
-                    // Shadow disabling is optional
-                }
 
                 // Set caption color to transparent dark theme
                 uint captionColor = 0xFFFFFFFF; // DWMWA_COLOR_DEFAULT (use system default)
