@@ -186,6 +186,9 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         SelectedIndex = 0;
         if (SearchResults.Any())
             SelectedResult = SearchResults[0];
+        
+        // Update visibility after results are updated
+        UpdateResultsVisibility();
     }
 
     /// <summary>
@@ -196,14 +199,16 @@ public class MainViewModel : INotifyPropertyChanged, IDisposable
         SearchResults.Clear();
         SelectedResult = null;
         SelectedIndex = 0;
+        // Update visibility when results are cleared
+        UpdateResultsVisibility();
     }
 
     private void UpdateResultsVisibility()
     {
-        // Show results list only when there's text in search box
-        ResultsVisibility = string.IsNullOrWhiteSpace(_searchQuery) 
-            ? Visibility.Collapsed 
-            : Visibility.Visible;
+        // Show results list only when there's text in search box AND there are actual results
+        ResultsVisibility = !string.IsNullOrWhiteSpace(_searchQuery) && SearchResults.Any()
+            ? Visibility.Visible 
+            : Visibility.Collapsed;
     }
 
     private void ExecuteSelected()
