@@ -1,6 +1,7 @@
 ﻿using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using CmdPulse.Services;
 using CmdPulse.ViewModels;
 using CmdPulse.Settings;
@@ -18,29 +19,34 @@ namespace CmdPulse
         private bool _isInitialized = false;
         private AppSettings _settings;
         private bool _isClosingForReal = false;
+        private IntPtr _hwnd;
 
         // DWM Backdrop constants for Windows 11 Mica effect
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
         private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
         private const int DWMWA_BACKDROP_TYPE = 38;
-        private const int DWM_BLURBEHIND_ENABLED = 1;
+        private const int DWMWA_CAPTION_COLOR = 35;
+        private const int DWMWA_SHADOW = 2; // Disable shadow
         private const int CORNER_ROUND = 2;
         private const int BACKDROP_MICA = 2;
+        private const int BACKDROP_ACRYLIC = 3;
+
+        [DllImport("dwmapi.dll", PreserveSig = false)]
+        private static extern void DwmSetWindowAttributeInt(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("dwmapi.dll", PreserveSig = false)]
+        private static extern void DwmSetWindowAttributeUint(IntPtr hwnd, int attr, ref uint attrValue, int attrSize);
+
+        [DllImport("user32.dll")]
+        private static extern int SetWindowCompositeAttribute(IntPtr hwnd, ref WindowCompositeAttributeData data);
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct DWM_BLURBEHIND
+        private struct WindowCompositeAttributeData
         {
-            public int dwFlags;
-            public bool fEnable;
-            public IntPtr hRgnBlur;
-            public bool fTransitionOnMaximized;
+            public int Attribute;
+            public IntPtr Data;
+            public int Size;
         }
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmEnableBlurBehindWindow(IntPtr hWnd, ref DWM_BLURBEHIND pBlurBehind);
 
         public MainWindow()
         {
@@ -64,25 +70,10 @@ namespace CmdPulse
             try
             {
                 var helper = new WindowInteropHelper(this);
+                _hwnd = helper.Handle;
                 
                 // Apply Windows 11 Mica backdrop effect using DWM
-                try
-                {
-                    int trueValue = 1;
-                    DwmSetWindowAttribute(helper.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref trueValue, sizeof(int));
-                    
-                    // Apply Mica backdrop (Windows 11 only)
-                    int backdropType = BACKDROP_MICA;
-                    DwmSetWindowAttribute(helper.Handle, DWMWA_BACKDROP_TYPE, ref backdropType, sizeof(int));
-                    
-                    // Use rounded corners
-                    int cornerType = CORNER_ROUND;
-                    DwmSetWindowAttribute(helper.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerType, sizeof(int));
-                }
-                catch
-                {
-                    // Fallback for older Windows versions - the app will still work
-                }
+                ApplyMicaBackdrop();
                 
                 _hotKeyManager.Register(helper.Handle);
                 _isInitialized = true;
@@ -103,6 +94,66 @@ namespace CmdPulse
                     WindowState = WindowState.Minimized;
                 }
             };
+        }
+
+        private void ApplyMicaBackdrop()
+        {
+            try
+            {
+                // Enable immersive dark mode
+                int darkMode = 1;
+                DwmSetWindowAttributeInt(_hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref darkMode, sizeof(int));
+
+                // Apply Mica backdrop (Windows 11 Build 22000+)
+                try
+                {
+                    int backdrop = BACKDROP_MICA;
+                    DwmSetWindowAttributeInt(_hwnd, DWMWA_BACKDROP_TYPE, ref backdrop, sizeof(int));
+                }
+                catch
+                {
+                    // Fallback to Acrylic if Mica fails
+                    int backdrop = BACKDROP_ACRYLIC;
+                    try
+                    {
+                        DwmSetWindowAttributeInt(_hwnd, DWMWA_BACKDROP_TYPE, ref backdrop, sizeof(int));
+                    }
+                    catch
+                    {
+                        // If both fail, the app will still work with transparency
+                    }
+                }
+
+                // Apply rounded corners
+                int cornerType = CORNER_ROUND;
+                DwmSetWindowAttributeInt(_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerType, sizeof(int));
+
+                // Disable window shadow for clean appearance
+                try
+                {
+                    int disableShadow = 0;
+                    DwmSetWindowAttributeInt(_hwnd, DWMWA_SHADOW, ref disableShadow, sizeof(int));
+                }
+                catch
+                {
+                    // Shadow disabling is optional
+                }
+
+                // Set caption color to transparent dark theme
+                uint captionColor = 0xFFFFFFFF; // DWMWA_COLOR_DEFAULT (use system default)
+                try
+                {
+                    DwmSetWindowAttributeUint(_hwnd, DWMWA_CAPTION_COLOR, ref captionColor, sizeof(uint));
+                }
+                catch
+                {
+                    // Caption color setting is optional
+                }
+            }
+            catch
+            {
+                // Gracefully degrade on older Windows versions
+            }
         }
 
         private void MainWindow_ContentRendered(object sender, EventArgs e)

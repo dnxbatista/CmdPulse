@@ -2,44 +2,66 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:wpfui="http://schemas.lepo.co/wpfui/2022/xaml">
 
-    <!-- Monochrome theme colors - optimized for Mica backdrop -->
-    <Color x:Key="BackgroundColor">#0A0A0A</Color>
+    <!-- Monochrome theme colors - optimized for Mica transparency -->
+    <Color x:Key="BackgroundColor">#00000000</Color>
     <Color x:Key="SurfaceColor">#1A1A1A</Color>
     <Color x:Key="SurfaceSecondaryColor">#242424</Color>
     <Color x:Key="PrimaryColor">#F5F5F5</Color>
     <Color x:Key="TextColor">#FFFFFF</Color>
     <Color x:Key="TextSecondaryColor">#CFCFCF</Color>
-    <Color x:Key="BorderColor">#3A3A3A</Color>
-    <Color x:Key="HoverColor">#2A2A2A</Color>
-    <Color x:Key="SelectedColor">#333333</Color>
+    <Color x:Key="BorderColor">#2A2A2A</Color>
+    <Color x:Key="HoverColor">#3A3A3A</Color>
+    <Color x:Key="SelectedColor">#454545</Color>
     <Color x:Key="FocusColor">#FFFFFF</Color>
     
-    <!-- Mica background - semi-transparent for blur effect -->
-    <Color x:Key="MicaBackgroundColor">#0C0C0C</Color>
+    <!-- Mica Material Colors - Windows 11 frosted glass effect -->
+    <!-- Base color for Mica - dark tinted overlay (~16% opaque) -->
+    <Color x:Key="MicaBaseColor">#1B1B1B</Color>
+    <!-- Search bar tint - slightly more opaque for distinction -->
+    <Color x:Key="MicaSearchColor">#242424</Color>
+    <!-- Results area - matches base but lighter tint -->
+    <Color x:Key="MicaResultsColor">#1F1F1F</Color>
+    <!-- Subtle border for Mica -->
+    <Color x:Key="MicaBorderColor">#404040</Color>
+    <!-- Accent elements on Mica -->
+    <Color x:Key="MicaAccentColor">#2A2A2A</Color>
 
+    <!-- Primary Brushes -->
     <SolidColorBrush x:Key="BackgroundBrush" Color="{StaticResource BackgroundColor}"/>
-    <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}"/>
-    <SolidColorBrush x:Key="SurfaceSecondaryBrush" Color="{StaticResource SurfaceSecondaryColor}"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" Opacity="0.8"/>
+    <SolidColorBrush x:Key="SurfaceSecondaryBrush" Color="{StaticResource SurfaceSecondaryColor}" Opacity="0.6"/>
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource PrimaryColor}"/>
     <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}"/>
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}"/>
-    <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}"/>
-    <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}"/>
-    <SolidColorBrush x:Key="SelectedBrush" Color="{StaticResource SelectedColor}"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}" Opacity="0.5"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" Opacity="0.5"/>
+    <SolidColorBrush x:Key="SelectedBrush" Color="{StaticResource SelectedColor}" Opacity="0.6"/>
     <SolidColorBrush x:Key="FocusBrush" Color="{StaticResource FocusColor}"/>
-    <SolidColorBrush x:Key="MicaBackgroundBrush" Color="{StaticResource MicaBackgroundColor}" Opacity="0.85"/>
 
+    <!-- Mica-specific Brushes - Frosted Glass Effect -->
+    <!-- Main Mica overlay with proper opacity for blur effect (48-60% opacity recommended for Mica) -->
+    <SolidColorBrush x:Key="MicaBackgroundBrush" Color="{StaticResource MicaBaseColor}" Opacity="0.55"/>
+    <!-- Search bar gets slightly more visible tint -->
+    <SolidColorBrush x:Key="MicaSearchBackgroundBrush" Color="{StaticResource MicaSearchColor}" Opacity="0.50"/>
+    <!-- Results area slightly darker -->
+    <SolidColorBrush x:Key="MicaResultsBackgroundBrush" Color="{StaticResource MicaResultsColor}" Opacity="0.52"/>
+    <!-- Border for definition on Mica -->
+    <SolidColorBrush x:Key="MicaBorderBrush" Color="{StaticResource MicaBorderColor}" Opacity="0.35"/>
+    <!-- Accent elements on Mica surfaces -->
+    <SolidColorBrush x:Key="MicaAccentBrush" Color="{StaticResource MicaAccentColor}" Opacity="0.40"/>
+
+    <!-- Search TextBox Style -->
     <Style x:Key="SearchTextBoxStyle" TargetType="TextBox">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="FontSize" Value="18"/>
         <Setter Property="FontWeight" Value="Normal"/>
         <Setter Property="FontFamily" Value="Segoe UI"/>
-        <Setter Property="Padding" Value="20,16"/>
+        <Setter Property="Padding" Value="0,16"/>
         <Setter Property="CaretBrush" Value="{StaticResource TextBrush}"/>
-        <Setter Property="SelectionBrush" Value="{StaticResource SurfaceSecondaryBrush}"/>
+        <Setter Property="SelectionBrush" Value="{StaticResource MicaAccentBrush}"/>
         <Setter Property="SelectionOpacity" Value="1"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -47,11 +69,7 @@
                     <Grid>
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                            <Border.Effect>
-                                <DropShadowEffect ShadowDepth="0" BlurRadius="0" Opacity="0"/>
-                            </Border.Effect>
-                        </Border>
+                                BorderThickness="{TemplateBinding BorderThickness}"/>
                         <ScrollViewer x:Name="PART_ContentHost"
                                       Margin="{TemplateBinding Padding}"
                                       VerticalAlignment="Center"
@@ -63,8 +81,9 @@
         </Setter>
     </Style>
 
+    <!-- Search Results ListBox Style -->
     <Style x:Key="SearchResultsListBoxStyle" TargetType="ListBox">
-        <Setter Property="Background" Value="{StaticResource BackgroundBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
@@ -84,6 +103,7 @@
         </Setter>
     </Style>
 
+    <!-- Search Result Item Style -->
     <Style x:Key="SearchResultItemStyle" TargetType="ListBoxItem">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
@@ -105,17 +125,17 @@
                             BorderThickness="1"
                             Padding="{TemplateBinding Padding}"
                             Margin="{TemplateBinding Margin}"
-                            CornerRadius="12">
+                            CornerRadius="8">
                         <ContentPresenter/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Background" Value="{StaticResource HoverBrush}"/>
-                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource MicaBorderBrush}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter Property="Background" Value="{StaticResource SelectedBrush}"/>
-                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}"/>
+                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource MicaBorderBrush}"/>
                         </Trigger>
                         <EventTrigger RoutedEvent="MouseEnter">
                             <BeginStoryboard>

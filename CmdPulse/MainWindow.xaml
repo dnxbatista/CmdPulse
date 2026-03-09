@@ -28,11 +28,11 @@
         SnapsToDevicePixels="True">
 
     <Grid>
+        <!-- Mica Backdrop Overlay - Creates the frosted glass effect -->
         <Border Background="{StaticResource MicaBackgroundBrush}"
                 BorderThickness="1"
-                BorderBrush="{StaticResource BorderBrush}"
-                CornerRadius="12"
-                Opacity="0.95">
+                BorderBrush="{StaticResource MicaBorderBrush}"
+                CornerRadius="12">
         </Border>
 
         <Grid>
@@ -41,10 +41,11 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
+            <!-- Search Bar Container -->
             <Border Grid.Row="0"
-                    Background="Transparent"
+                    Background="{StaticResource MicaSearchBackgroundBrush}"
                     BorderThickness="0,0,0,0"
-                    BorderBrush="{StaticResource BorderBrush}"
+                    BorderBrush="{StaticResource MicaBorderBrush}"
                     CornerRadius="12,12,0,0"
                     Padding="0">
                 <Border.Style>
@@ -133,7 +134,7 @@
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter Property="Background" Value="{StaticResource HoverBrush}"/>
-                                        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource MicaBorderBrush}"/>
                                         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
                                     </Trigger>
                                     <Trigger Property="IsPressed" Value="True">
@@ -148,8 +149,9 @@
                 </Grid>
             </Border>
 
+            <!-- Results List Container -->
             <Border Grid.Row="1"
-                    Background="Transparent"
+                    Background="{StaticResource MicaResultsBackgroundBrush}"
                     CornerRadius="0,0,12,12"
                     ClipToBounds="True"
                     Visibility="{Binding ResultsVisibility}">
@@ -203,9 +205,9 @@
                                         VerticalAlignment="Center"
                                         Margin="12,0,0,0"
                                         CornerRadius="8"
-                                        BorderBrush="{StaticResource BorderBrush}"
+                                        BorderBrush="{StaticResource MicaBorderBrush}"
                                         BorderThickness="1"
-                                        Background="{StaticResource SurfaceSecondaryBrush}">
+                                        Background="{StaticResource MicaAccentBrush}">
                                     <TextBlock Text="{Binding Type}"
                                                Foreground="{StaticResource TextSecondaryBrush}"
                                                FontSize="10"
@@ -217,6 +219,7 @@
                 </ListBox>
             </Border>
 
+            <!-- No Results State -->
             <TextBlock Grid.Row="1"
                        Text="No results found"
                        Foreground="{StaticResource TextSecondaryBrush}"
