@@ -20,9 +20,9 @@ public class SettingsViewModel : INotifyPropertyChanged
     private bool _showNotifications;
     private bool _indexOnStartup;
     private int _indexRefreshIntervalMinutes;
-    private string _theme = "Dark";
     private bool _clearIndexOnClose;
     private bool _disableInFullscreen;
+    private string _appVersion;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -159,16 +159,6 @@ public class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
-    public string Theme
-    {
-        get => _theme;
-        set
-        {
-            if (SetProperty(ref _theme, value))
-                _settings.Theme = value;
-        }
-    }
-
     public bool ClearIndexOnClose
     {
         get => _clearIndexOnClose;
@@ -189,6 +179,11 @@ public class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    public string AppVersion
+    {
+        get => _appVersion;
+    }
+
     public ICommand SaveSettingsCommand { get; }
     public ICommand ResetSettingsCommand { get; }
 
@@ -196,6 +191,10 @@ public class SettingsViewModel : INotifyPropertyChanged
     {
         _settings = AppSettings.Load();
         LoadSettings();
+
+        // Get app version from assembly
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        _appVersion = version?.ToString(3) ?? "1.0.0";
 
         SaveSettingsCommand = new RelayCommand(SaveSettings);
         ResetSettingsCommand = new RelayCommand(ResetSettings);
@@ -215,7 +214,6 @@ public class SettingsViewModel : INotifyPropertyChanged
         _showNotifications = _settings.ShowNotifications;
         _indexOnStartup = _settings.IndexOnStartup;
         _indexRefreshIntervalMinutes = _settings.IndexRefreshIntervalMinutes;
-        _theme = _settings.Theme;
         _clearIndexOnClose = _settings.ClearIndexOnClose;
         _disableInFullscreen = _settings.DisableInFullscreen;
     }
@@ -246,7 +244,6 @@ public class SettingsViewModel : INotifyPropertyChanged
         ShowNotifications = defaultSettings.ShowNotifications;
         IndexOnStartup = defaultSettings.IndexOnStartup;
         IndexRefreshIntervalMinutes = defaultSettings.IndexRefreshIntervalMinutes;
-        Theme = defaultSettings.Theme;
         ClearIndexOnClose = defaultSettings.ClearIndexOnClose;
         DisableInFullscreen = defaultSettings.DisableInFullscreen;
     }

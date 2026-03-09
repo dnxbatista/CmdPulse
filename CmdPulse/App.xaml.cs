@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using CmdPulse.Services;
 using CmdPulse.Settings;
-using CmdPulse.Themes;
 using Hardcodet.Wpf.TaskbarNotification;
 
 namespace CmdPulse
@@ -51,9 +50,6 @@ namespace CmdPulse
             // Load settings early
             Settings = AppSettings.Load();
 
-            // Apply theme from settings
-            ThemeManager.ApplyTheme(Settings.Theme);
-
             // Handle window opacity in MainWindow
             if (MainWindow is MainWindow mainWindow)
             {
@@ -98,11 +94,7 @@ namespace CmdPulse
             var settingsItem = new System.Windows.Controls.MenuItem { Header = "Settings" };
             settingsItem.Click += (s, e) =>
             {
-                var settingsWindow = new SettingsWindow
-                {
-                    Owner = MainWindow
-                };
-                settingsWindow.ShowDialog();
+                SettingsWindow.ShowSettings(MainWindow);
             };
             contextMenu.Items.Add(settingsItem);
 

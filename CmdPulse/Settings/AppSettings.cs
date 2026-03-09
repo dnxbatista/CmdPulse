@@ -29,7 +29,6 @@ public class AppSettings
     public bool ShowNotifications { get; set; } = false; // Default to OFF
     public bool IndexOnStartup { get; set; } = false; // Keep OFF for memory savings
     public int IndexRefreshIntervalMinutes { get; set; } = 60;
-    public string Theme { get; set; } = "Dark"; // Dark, Light
     public bool ClearIndexOnClose { get; set; } = true;
     public bool DisableInFullscreen { get; set; } = true; // Don't show launcher when fullscreen app is running
 

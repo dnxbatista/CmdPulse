@@ -5,12 +5,13 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:CmdPulse"
         xmlns:services="clr-namespace:CmdPulse.Services"
+        xmlns:wpfui="http://schemas.lepo.co/wpfui/2022/xaml"
         mc:Ignorable="d"
         Title="CmdPulse"
         Icon="Assets/logo.ico"
-        Width="700"
+        Width="750"
         MinHeight="80"
-        MaxHeight="500"
+        MaxHeight="550"
         SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -22,14 +23,17 @@
         Deactivated="Window_Deactivated"
         KeyDown="Window_KeyDown"
         UseLayoutRounding="True"
-        TextOptions.TextFormattingMode="Display">
+        TextOptions.TextFormattingMode="Display"
+        RenderOptions.BitmapScalingMode="HighQuality"
+        SnapsToDevicePixels="True">
 
-    <Border Background="{DynamicResource BackgroundBrush}"
-            BorderThickness="0">
-        <Border.Effect>
-            <DropShadowEffect Color="Black" Opacity="0.2" ShadowDepth="4" BlurRadius="16"
-                              RenderingBias="Performance"/>
-        </Border.Effect>
+    <Grid>
+        <!-- Mica Backdrop Overlay - Creates the frosted glass effect -->
+        <Border Background="{StaticResource MicaBackgroundBrush}"
+                BorderThickness="1"
+                BorderBrush="{StaticResource MicaBorderBrush}"
+                CornerRadius="12">
+        </Border>
 
         <Grid>
             <Grid.RowDefinitions>
@@ -37,79 +41,194 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Search Box -->
-            <TextBox Grid.Row="0"
-                     x:Name="SearchBox"
-                     Style="{StaticResource SearchTextBoxStyle}"
-                     Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                     PreviewKeyDown="SearchBox_PreviewKeyDown"/>
+            <!-- Search Bar Container -->
+            <Border Grid.Row="0"
+                    Background="{StaticResource MicaSearchBackgroundBrush}"
+                    BorderThickness="0,0,0,0"
+                    BorderBrush="{StaticResource MicaBorderBrush}"
+                    CornerRadius="12,12,0,0"
+                    Padding="0">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ResultsVisibility}" Value="Visible">
+                                <Setter Property="CornerRadius" Value="12,12,0,0"/>
+                                <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ResultsVisibility}" Value="Collapsed">
+                                <Setter Property="CornerRadius" Value="12"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
 
-            <!-- Results List - OPTIMIZED with VirtualizingStackPanel -->
-            <ListBox Grid.Row="1"
-                     x:Name="ResultsList"
-                     Style="{StaticResource SearchResultsListBoxStyle}"
-                     ItemContainerStyle="{StaticResource SearchResultItemStyle}"
-                     ItemsSource="{Binding SearchResults}"
-                     SelectedIndex="{Binding SelectedIndex}"
-                     SelectedItem="{Binding SelectedResult}"
-                     Visibility="{Binding ResultsVisibility}"
-                     MaxHeight="400"
-                     VirtualizingPanel.IsVirtualizing="True"
-                     VirtualizingPanel.VirtualizationMode="Recycling"
-                     VirtualizingPanel.ScrollUnit="Pixel"
-                     VirtualizingPanel.CacheLength="1,1"
-                     VirtualizingPanel.CacheLengthUnit="Page">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <VirtualizingStackPanel/>
-                    </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Margin="0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
+                    <wpfui:SymbolIcon Grid.Column="0"
+                                      Margin="16,12,8,12"
+                                      VerticalAlignment="Center"
+                                      Foreground="{StaticResource TextSecondaryBrush}"
+                                      FontSize="18"
+                                      Symbol="Search24"
+                                      IsHitTestVisible="False"/>
 
-                            <!-- Icon - Optimized rendering -->
-                            <Image Grid.Column="0"
-                                   Grid.Row="0"
-                                   Grid.RowSpan="2"
-                                   Source="{Binding Icon}"
-                                   Width="16"
-                                   Height="16"
-                                   Margin="0,0,12,0"
-                                   VerticalAlignment="Center"
-                                   RenderOptions.BitmapScalingMode="LowQuality"
-                                   CacheMode="BitmapCache"/>
+                    <TextBlock Grid.Column="1"
+                               Text="Search apps, files, and folders..."
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               FontSize="17"
+                               VerticalAlignment="Center"
+                               Margin="0,0,16,0"
+                               IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ElementName=SearchBox, Path=Text}" Value="">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
 
-                            <!-- Title -->
-                            <TextBlock Grid.Column="1"
-                                       Grid.Row="0"
-                                       Text="{Binding Title}"
-                                       Foreground="{StaticResource TextBrush}"
-                                       FontSize="14"
-                                       FontWeight="Medium"
-                                       TextTrimming="CharacterEllipsis"/>
+                    <TextBox Grid.Column="1"
+                             x:Name="SearchBox"
+                             Style="{StaticResource SearchTextBoxStyle}"
+                             Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                             PreviewKeyDown="SearchBox_PreviewKeyDown"
+                             Margin="0,0,16,0"
+                             VerticalAlignment="Center"
+                             Padding="0,16"
+                             FontSize="17"
+                             FontWeight="Normal"
+                             Foreground="{StaticResource TextBrush}"/>
 
-                            <!-- Subtitle -->
-                            <TextBlock Grid.Column="1"
-                                       Grid.Row="1"
-                                       Text="{Binding Subtitle}"
-                                       Foreground="{StaticResource TextSecondaryBrush}"
-                                       FontSize="11"
-                                       TextTrimming="CharacterEllipsis"
-                                       Margin="0,2,0,0"/>
-                        </Grid>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+                    <Button Grid.Column="2"
+                            Width="40"
+                            Height="40"
+                            Margin="0,0,8,0"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{StaticResource TextSecondaryBrush}"
+                            Click="SettingsButton_Click"
+                            Cursor="Hand"
+                            ToolTip="Settings">
+                        <Button.Content>
+                            <wpfui:SymbolIcon Symbol="Settings24" FontSize="16"/>
+                        </Button.Content>
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{TemplateBinding Background}"
+                                        BorderThickness="1"
+                                        BorderBrush="Transparent"
+                                        CornerRadius="10"
+                                        Padding="8">
+                                    <ContentPresenter HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource HoverBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource MicaBorderBrush}"/>
+                                        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource SurfaceSecondaryBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}"/>
+                                        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Results List Container -->
+            <Border Grid.Row="1"
+                    Background="{StaticResource MicaResultsBackgroundBrush}"
+                    CornerRadius="0,0,12,12"
+                    ClipToBounds="True"
+                    Visibility="{Binding ResultsVisibility}">
+                <ListBox x:Name="ResultsList"
+                         Style="{StaticResource SearchResultsListBoxStyle}"
+                         ItemContainerStyle="{StaticResource SearchResultItemStyle}"
+                         ItemsSource="{Binding SearchResults}"
+                         SelectedIndex="{Binding SelectedIndex}"
+                         SelectedItem="{Binding SelectedResult}"
+                         MaxHeight="420"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         VirtualizingPanel.ScrollUnit="Pixel"
+                         VirtualizingPanel.CacheLength="1,1"
+                         VirtualizingPanel.CacheLengthUnit="Page"
+                         Padding="6,8">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Image Grid.Column="0"
+                                       Source="{Binding Icon}"
+                                       Width="28"
+                                       Height="28"
+                                       Margin="2,0,14,0"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Center"
+                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                       CacheMode="BitmapCache"/>
+
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Title}"
+                                           Foreground="{StaticResource TextBrush}"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"/>
+
+                                <Border Grid.Column="2"
+                                        Padding="8,4"
+                                        VerticalAlignment="Center"
+                                        Margin="12,0,0,0"
+                                        CornerRadius="8"
+                                        BorderBrush="{StaticResource MicaBorderBrush}"
+                                        BorderThickness="1"
+                                        Background="{StaticResource MicaAccentBrush}">
+                                    <TextBlock Text="{Binding Type}"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"/>
+                                </Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+
+            <!-- No Results State -->
+            <TextBlock Grid.Row="1"
+                       Text="No results found"
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       FontSize="14"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Margin="0,40"
+                       Visibility="{Binding EmptyStateVisibility, FallbackValue=Collapsed}"/>
         </Grid>
-    </Border>
+    </Grid>
 </Window>
 
