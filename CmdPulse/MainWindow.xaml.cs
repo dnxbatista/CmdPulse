@@ -182,9 +182,6 @@ namespace CmdPulse
         {
             _settings = AppSettings.Load();
             _hotKeyManager.UpdateSettings(_settings);
-            
-            // Apply theme if it has changed
-            CmdPulse.Themes.ThemeManager.ApplyTheme(_settings.Theme);
         }
 
         protected override void OnClosed(EventArgs e)

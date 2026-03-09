@@ -20,7 +20,6 @@ public class SettingsViewModel : INotifyPropertyChanged
     private bool _showNotifications;
     private bool _indexOnStartup;
     private int _indexRefreshIntervalMinutes;
-    private string _theme = "Dark";
     private bool _clearIndexOnClose;
     private bool _disableInFullscreen;
 
@@ -159,16 +158,6 @@ public class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
-    public string Theme
-    {
-        get => _theme;
-        set
-        {
-            if (SetProperty(ref _theme, value))
-                _settings.Theme = value;
-        }
-    }
-
     public bool ClearIndexOnClose
     {
         get => _clearIndexOnClose;
@@ -215,7 +204,6 @@ public class SettingsViewModel : INotifyPropertyChanged
         _showNotifications = _settings.ShowNotifications;
         _indexOnStartup = _settings.IndexOnStartup;
         _indexRefreshIntervalMinutes = _settings.IndexRefreshIntervalMinutes;
-        _theme = _settings.Theme;
         _clearIndexOnClose = _settings.ClearIndexOnClose;
         _disableInFullscreen = _settings.DisableInFullscreen;
     }
@@ -246,7 +234,6 @@ public class SettingsViewModel : INotifyPropertyChanged
         ShowNotifications = defaultSettings.ShowNotifications;
         IndexOnStartup = defaultSettings.IndexOnStartup;
         IndexRefreshIntervalMinutes = defaultSettings.IndexRefreshIntervalMinutes;
-        Theme = defaultSettings.Theme;
         ClearIndexOnClose = defaultSettings.ClearIndexOnClose;
         DisableInFullscreen = defaultSettings.DisableInFullscreen;
     }
