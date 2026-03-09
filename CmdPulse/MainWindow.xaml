@@ -28,10 +28,11 @@
         SnapsToDevicePixels="True">
 
     <Grid>
-        <Border Background="{StaticResource BackgroundBrush}"
-                BorderThickness="0"
+        <Border Background="{StaticResource MicaBackgroundBrush}"
+                BorderThickness="1"
                 BorderBrush="{StaticResource BorderBrush}"
-                CornerRadius="16">
+                CornerRadius="12"
+                Opacity="0.95">
         </Border>
 
         <Grid>
@@ -41,20 +42,20 @@
             </Grid.RowDefinitions>
 
             <Border Grid.Row="0"
-                    Background="{StaticResource BackgroundBrush}"
+                    Background="Transparent"
                     BorderThickness="0,0,0,0"
                     BorderBrush="{StaticResource BorderBrush}"
-                    CornerRadius="16"
+                    CornerRadius="12,12,0,0"
                     Padding="0">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding ResultsVisibility}" Value="Visible">
-                                <Setter Property="CornerRadius" Value="16,16,0,0"/>
+                                <Setter Property="CornerRadius" Value="12,12,0,0"/>
                                 <Setter Property="BorderThickness" Value="0,0,0,1"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding ResultsVisibility}" Value="Collapsed">
-                                <Setter Property="CornerRadius" Value="16"/>
+                                <Setter Property="CornerRadius" Value="12"/>
                                 <Setter Property="BorderThickness" Value="0"/>
                             </DataTrigger>
                         </Style.Triggers>
@@ -62,24 +63,25 @@
                 </Border.Style>
                 <Grid>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
                     <wpfui:SymbolIcon Grid.Column="0"
-                                      Margin="16,0,0,0"
+                                      Margin="16,12,8,12"
                                       VerticalAlignment="Center"
                                       Foreground="{StaticResource TextSecondaryBrush}"
                                       FontSize="18"
                                       Symbol="Search24"
                                       IsHitTestVisible="False"/>
 
-                    <TextBlock Grid.Column="0"
+                    <TextBlock Grid.Column="1"
                                Text="Search apps, files, and folders..."
                                Foreground="{StaticResource TextSecondaryBrush}"
                                FontSize="17"
                                VerticalAlignment="Center"
-                               Margin="44,0,16,0"
+                               Margin="0,0,16,0"
                                IsHitTestVisible="False">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -93,19 +95,19 @@
                         </TextBlock.Style>
                     </TextBlock>
 
-                    <TextBox Grid.Column="0"
+                    <TextBox Grid.Column="1"
                              x:Name="SearchBox"
                              Style="{StaticResource SearchTextBoxStyle}"
                              Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
                              PreviewKeyDown="SearchBox_PreviewKeyDown"
-                             Margin="44,0,16,0"
+                             Margin="0,0,16,0"
                              VerticalAlignment="Center"
                              Padding="0,16"
                              FontSize="17"
                              FontWeight="Normal"
                              Foreground="{StaticResource TextBrush}"/>
 
-                    <Button Grid.Column="1"
+                    <Button Grid.Column="2"
                             Width="40"
                             Height="40"
                             Margin="0,0,8,0"
@@ -147,8 +149,8 @@
             </Border>
 
             <Border Grid.Row="1"
-                    Background="{StaticResource BackgroundBrush}"
-                    CornerRadius="0,0,16,16"
+                    Background="Transparent"
+                    CornerRadius="0,0,12,12"
                     ClipToBounds="True"
                     Visibility="{Binding ResultsVisibility}">
                 <ListBox x:Name="ResultsList"

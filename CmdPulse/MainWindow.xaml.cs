@@ -4,6 +4,7 @@ using System.Windows.Interop;
 using CmdPulse.Services;
 using CmdPulse.ViewModels;
 using CmdPulse.Settings;
+using System.Runtime.InteropServices;
 
 namespace CmdPulse
 {
@@ -17,6 +18,29 @@ namespace CmdPulse
         private bool _isInitialized = false;
         private AppSettings _settings;
         private bool _isClosingForReal = false;
+
+        // DWM Backdrop constants for Windows 11 Mica effect
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWA_BACKDROP_TYPE = 38;
+        private const int DWM_BLURBEHIND_ENABLED = 1;
+        private const int CORNER_ROUND = 2;
+        private const int BACKDROP_MICA = 2;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DWM_BLURBEHIND
+        {
+            public int dwFlags;
+            public bool fEnable;
+            public IntPtr hRgnBlur;
+            public bool fTransitionOnMaximized;
+        }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmEnableBlurBehindWindow(IntPtr hWnd, ref DWM_BLURBEHIND pBlurBehind);
 
         public MainWindow()
         {
@@ -40,6 +64,26 @@ namespace CmdPulse
             try
             {
                 var helper = new WindowInteropHelper(this);
+                
+                // Apply Windows 11 Mica backdrop effect using DWM
+                try
+                {
+                    int trueValue = 1;
+                    DwmSetWindowAttribute(helper.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref trueValue, sizeof(int));
+                    
+                    // Apply Mica backdrop (Windows 11 only)
+                    int backdropType = BACKDROP_MICA;
+                    DwmSetWindowAttribute(helper.Handle, DWMWA_BACKDROP_TYPE, ref backdropType, sizeof(int));
+                    
+                    // Use rounded corners
+                    int cornerType = CORNER_ROUND;
+                    DwmSetWindowAttribute(helper.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerType, sizeof(int));
+                }
+                catch
+                {
+                    // Fallback for older Windows versions - the app will still work
+                }
+                
                 _hotKeyManager.Register(helper.Handle);
                 _isInitialized = true;
             }
