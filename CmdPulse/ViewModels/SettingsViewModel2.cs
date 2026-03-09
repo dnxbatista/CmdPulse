@@ -22,6 +22,7 @@ public class SettingsViewModel : INotifyPropertyChanged
     private int _indexRefreshIntervalMinutes;
     private bool _clearIndexOnClose;
     private bool _disableInFullscreen;
+    private string _appVersion;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -178,6 +179,11 @@ public class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    public string AppVersion
+    {
+        get => _appVersion;
+    }
+
     public ICommand SaveSettingsCommand { get; }
     public ICommand ResetSettingsCommand { get; }
 
@@ -185,6 +191,10 @@ public class SettingsViewModel : INotifyPropertyChanged
     {
         _settings = AppSettings.Load();
         LoadSettings();
+
+        // Get app version from assembly
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        _appVersion = version?.ToString(3) ?? "1.0.0";
 
         SaveSettingsCommand = new RelayCommand(SaveSettings);
         ResetSettingsCommand = new RelayCommand(ResetSettings);

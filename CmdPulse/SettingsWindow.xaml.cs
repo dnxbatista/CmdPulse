@@ -80,6 +80,45 @@ public partial class SettingsWindow : Window
         Close();
     }
 
+    private void GitHub_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "https://github.com/dnxbatista/CmdPulse",
+                UseShellExecute = true
+            });
+        }
+        catch { /* Silently fail if unable to open */ }
+    }
+
+    private void Documentation_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "https://github.com/dnxbatista/CmdPulse#readme",
+                UseShellExecute = true
+            });
+        }
+        catch { /* Silently fail if unable to open */ }
+    }
+
+    private void Issues_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "https://github.com/dnxbatista/CmdPulse/issues",
+                UseShellExecute = true
+            });
+        }
+        catch { /* Silently fail if unable to open */ }
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         // Clean up DataContext to prevent memory leaks

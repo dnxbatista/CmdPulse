@@ -525,6 +525,149 @@
                                      TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
+
+                    <!-- App Information Card -->
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                <wpfui:SymbolIcon Symbol="Info24"
+                                                FontSize="20"
+                                                Foreground="{StaticResource TextBrush}"
+                                                Margin="0,0,12,0"
+                                                VerticalAlignment="Center"/>
+                                <TextBlock Text="About"
+                                         FontSize="18"
+                                         FontWeight="SemiBold"
+                                         Foreground="{StaticResource TextBrush}"
+                                         VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <!-- App Details -->
+                            <StackPanel Margin="0,0,0,16">
+                                <TextBlock Text="CmdPulse" 
+                                         Foreground="{StaticResource TextBrush}"
+                                         FontWeight="SemiBold"
+                                         FontSize="16"
+                                         Margin="0,0,0,4"/>
+                                <TextBlock Text="A powerful command and application launcher for Windows" 
+                                         Foreground="{StaticResource TextSecondaryBrush}"
+                                         FontSize="12"
+                                         Margin="0,0,0,8"
+                                         TextWrapping="Wrap"/>
+                                
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Text="Version:" 
+                                             Foreground="{StaticResource TextBrush}"
+                                             FontWeight="SemiBold"
+                                             FontSize="12"
+                                             Grid.Row="0"
+                                             Grid.Column="0"
+                                             Margin="0,0,12,4"/>
+                                    <TextBlock Text="{Binding AppVersion}" 
+                                             Foreground="{StaticResource TextSecondaryBrush}"
+                                             FontSize="12"
+                                             Grid.Row="0"
+                                             Grid.Column="1"
+                                             Margin="0,0,0,4"/>
+
+                                    <TextBlock Text="License:" 
+                                             Foreground="{StaticResource TextBrush}"
+                                             FontWeight="SemiBold"
+                                             FontSize="12"
+                                             Grid.Row="1"
+                                             Grid.Column="0"
+                                             Margin="0,0,12,0"/>
+                                    <TextBlock Text="MIT License" 
+                                             Foreground="{StaticResource TextSecondaryBrush}"
+                                             FontSize="12"
+                                             Grid.Row="1"
+                                             Grid.Column="1"/>
+                                </Grid>
+
+                                <!-- Links Section -->
+                                <StackPanel Margin="0,8,0,0">
+                                    <TextBlock Text="Resources" 
+                                             Foreground="{StaticResource TextBrush}"
+                                             FontWeight="SemiBold"
+                                             FontSize="12"
+                                             Margin="0,0,0,8"/>
+                                    
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                        <TextBlock>
+                                            <Hyperlink Click="GitHub_Click" 
+                                                     Foreground="{StaticResource TextBrush}"
+                                                     TextDecorations="None"
+                                                     Cursor="Hand">
+                                                <Hyperlink.Style>
+                                                    <Style TargetType="Hyperlink">
+                                                        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource HoverBrush}"/>
+                                                                <Setter Property="TextDecorations" Value="Underline"/>
+                                                            </Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Hyperlink.Style>
+                                                <Run Text="GitHub Repository" FontSize="12"/>
+                                            </Hyperlink>
+                                        </TextBlock>
+                                        <TextBlock Text=" • " 
+                                                 Foreground="{StaticResource TextSecondaryBrush}"
+                                                 FontSize="12"
+                                                 Margin="6,0"/>
+                                        <TextBlock>
+                                            <Hyperlink Click="Documentation_Click" 
+                                                     Cursor="Hand">
+                                                <Hyperlink.Style>
+                                                    <Style TargetType="Hyperlink">
+                                                        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource HoverBrush}"/>
+                                                                <Setter Property="TextDecorations" Value="Underline"/>
+                                                            </Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Hyperlink.Style>
+                                                <Run Text="Documentation" FontSize="12"/>
+                                            </Hyperlink>
+                                        </TextBlock>
+                                        <TextBlock Text=" • " 
+                                                 Foreground="{StaticResource TextSecondaryBrush}"
+                                                 FontSize="12"
+                                                 Margin="6,0"/>
+                                        <TextBlock>
+                                            <Hyperlink Click="Issues_Click" 
+                                                     Cursor="Hand">
+                                                <Hyperlink.Style>
+                                                    <Style TargetType="Hyperlink">
+                                                        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource HoverBrush}"/>
+                                                                <Setter Property="TextDecorations" Value="Underline"/>
+                                                            </Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Hyperlink.Style>
+                                                <Run Text="Report an Issue" FontSize="12"/>
+                                            </Hyperlink>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
 
