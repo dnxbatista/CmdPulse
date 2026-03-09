@@ -248,6 +248,10 @@ namespace CmdPulse
             
             // Reload settings after settings window closes
             UpdateSettings();
+            
+            // Restore focus to SearchBox after settings dialog closes
+            SearchBox.Focus();
+            Keyboard.Focus(SearchBox);
         }
 
         public void UpdateSettings()

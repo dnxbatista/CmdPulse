@@ -3,6 +3,7 @@ using System.Windows.Interop;
 using System.Runtime.InteropServices;
 using CmdPulse.ViewModels;
 using System.Threading.Tasks;
+using CmdPulse.Services;
 
 namespace CmdPulse;
 
@@ -31,6 +32,16 @@ public partial class SettingsWindow : Window
         {
             Owner = owner
         };
+        
+        // Position on the same monitor as the owner window
+        _instance.SourceInitialized += (s, e) =>
+        {
+            if (_instance != null)
+            {
+                MonitorHelper.CenterWindowOnCurrentMonitor(_instance);
+            }
+        };
+        
         _instance.Closed += (s, e) => _instance = null;
         _instance.ShowDialog();
     }
@@ -46,23 +57,6 @@ public partial class SettingsWindow : Window
             var hwnd = new WindowInteropHelper(this).Handle;
             SetWindowLong(hwnd, GWL_STYLE, GetWindowLong(hwnd, GWL_STYLE) & ~WS_SYSMENU);
         };
-    }
-
-    // Prevent window from being moved
-    protected override void OnLocationChanged(EventArgs e)
-    {
-        base.OnLocationChanged(e);
-        
-        // Always keep centered
-        if (Owner != null)
-        {
-            Left = Owner.Left + (Owner.Width - Width) / 2;
-            Top = Owner.Top + (Owner.Height - Height) / 2;
-        }
-        else
-        {
-            WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        }
     }
 
     private async void SaveAndClose(object sender, RoutedEventArgs e)
