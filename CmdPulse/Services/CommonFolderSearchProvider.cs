@@ -73,19 +73,28 @@ public class CommonFolderSearchProvider : ISearchProvider
             }
         }
 
+        void addPath(string displayName, string? path, params string[] aliases)
+        {
+            if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path) && list.All(x => !x.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
+            {
+                list.Add(new CommonFolderItem(displayName, path, aliases));
+            }
+        }
+
         add("Desktop", Environment.SpecialFolder.DesktopDirectory, "desktop", "area de trabalho");
         add("Documents", Environment.SpecialFolder.MyDocuments, "documents", "documentos", "docs");
         add("Pictures", Environment.SpecialFolder.MyPictures, "pictures", "images", "photos", "imagens", "fotos");
         add("Music", Environment.SpecialFolder.MyMusic, "music", "musicas", "audio");
         add("Videos", Environment.SpecialFolder.MyVideos, "videos", "movies", "filmes");
 
-        // Fix Downloads path (SpecialFolder has no direct Downloads enum in older APIs)
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var downloads = Path.Combine(userProfile, "Downloads");
-        if (Directory.Exists(downloads) && list.All(x => !x.Path.Equals(downloads, StringComparison.OrdinalIgnoreCase)))
-        {
-            list.Add(new CommonFolderItem("Downloads", downloads, new[] { "downloads", "download" }));
-        }
+        addPath("Downloads", downloads, "downloads", "download");
+
+        var appData = Path.Combine(userProfile, "AppData");
+        addPath("AppData", appData, "appdata", "application data", "dados do aplicativo");
+        addPath("Local AppData", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "localappdata", "local appdata", "appdata local");
+        addPath("Roaming AppData", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "roamingappdata", "roaming appdata", "appdata roaming");
 
         return list;
     }

@@ -9,6 +9,23 @@ namespace CmdPulse.Services;
 /// </summary>
 public class FileSearchProvider : ISearchProvider
 {
+    private const int IndexedResultLimit = 30;
+    private const int MaxIndexDepth = 8;
+    private const int MaxLiveSearchDepth = 10;
+    private const int MaxFilesPerDirectory = 1500;
+    private const int MaxDirectoriesPerDirectory = 600;
+    private const int MaxItemsPerRoot = 30000;
+    private const int MaxLiveDirectoriesVisitedPerRoot = 4000;
+
+    private static readonly HashSet<string> SkippedDirectoryNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".git",
+        ".vs",
+        "bin",
+        "obj",
+        "node_modules"
+    };
+
     private ConcurrentDictionary<string, FileSystemItem>? _index;
     private readonly SemaphoreSlim _indexLock = new(1, 1);
     private bool _isIndexing;
@@ -20,7 +37,6 @@ public class FileSearchProvider : ISearchProvider
 
     public FileSearchProvider()
     {
-        // Only index if explicitly enabled in settings
         if (App.Settings.IndexOnStartup)
         {
             _ = Task.Run(() => BuildIndexAsync());
@@ -29,7 +45,6 @@ public class FileSearchProvider : ISearchProvider
 
     public bool CanHandle(string query)
     {
-        // Only search files if first character is a letter
         return !string.IsNullOrWhiteSpace(query) && char.IsLetter(query[0]);
     }
 
@@ -38,71 +53,88 @@ public class FileSearchProvider : ISearchProvider
         if (string.IsNullOrWhiteSpace(query) || !CanHandle(query))
             return Enumerable.Empty<SearchResult>();
 
-        // Lazy indexing - build index on first search
         if (!_hasIndexed && !_isIndexing)
         {
             _ = Task.Run(() => BuildIndexAsync(), cancellationToken);
         }
 
-        // Wait a bit if still indexing
         if (_isIndexing)
             await Task.Delay(100, cancellationToken);
 
-        // Return empty if no index yet
-        if (_index == null || _index.IsEmpty)
-            return Enumerable.Empty<SearchResult>();
-
-        var queryLower = query.ToLowerInvariant();
+        var queryLower = query.Trim().ToLowerInvariant();
         var terms = queryLower.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var maxResults = Math.Max(App.Settings.MaxSearchResults * 2, IndexedResultLimit);
 
-        // Fast fuzzy search using scoring - limit results
-        var results = _index.Values
+        var results = _index == null || _index.IsEmpty
+            ? new List<SearchResult>()
+            : GetRankedResults(_index.Values, terms, queryLower, maxResults).ToList();
+
+        if (results.Count < maxResults)
+        {
+            var liveResults = await SearchFileSystemAsync(queryLower, terms, maxResults - results.Count, cancellationToken);
+            results = results
+                .Concat(liveResults)
+                .DistinctBy(result => result.Path, StringComparer.OrdinalIgnoreCase)
+                .Take(maxResults)
+                .ToList();
+        }
+
+        return results;
+    }
+
+    private IEnumerable<SearchResult> GetRankedResults(IEnumerable<FileSystemItem> items, string[] terms, string fullQuery, int maxResults)
+    {
+        return items
             .Select(item => new
             {
                 Item = item,
-                Score = CalculateScore(item, terms, queryLower)
+                Score = CalculateScore(item, terms, fullQuery)
             })
             .Where(x => x.Score > 0)
             .OrderByDescending(x => x.Score)
-            .Take(30)  // Reduced from 50
-            .Select(x => new SearchResult(
-                Title: Path.GetFileName(x.Item.Path),
-                Subtitle: x.Item.Path,
-                Path: x.Item.Path,
-                Type: x.Item.IsDirectory ? SearchResultType.Folder : SearchResultType.File,
-                ExecuteAction: () => OpenFile(x.Item.Path),
-                Icon: IconExtractor.GetIcon(x.Item.Path, x.Item.IsDirectory)
-            ));
+            .Take(maxResults)
+            .Select(x => CreateSearchResult(x.Item));
+    }
 
-        return results;
+    private SearchResult CreateSearchResult(FileSystemItem item)
+    {
+        return new SearchResult(
+            Title: Path.GetFileName(item.Path),
+            Subtitle: item.Path,
+            Path: item.Path,
+            Type: item.IsDirectory ? SearchResultType.Folder : SearchResultType.File,
+            ExecuteAction: () => OpenFile(item.Path),
+            Icon: IconExtractor.GetIcon(item.Path, item.IsDirectory)
+        );
     }
 
     private int CalculateScore(FileSystemItem item, string[] terms, string fullQuery)
     {
         var fileName = item.FileName.ToLowerInvariant();
+        var fileNameWithoutExtension = System.IO.Path.GetFileNameWithoutExtension(item.FileName).ToLowerInvariant();
         var path = item.Path.ToLowerInvariant();
         int score = 0;
 
-        // Exact match bonus
-        if (fileName == fullQuery)
+        if (fileName == fullQuery || fileNameWithoutExtension == fullQuery)
             score += 1000;
 
-        // Starts with bonus
+        if (path.Contains($"\\{fullQuery}\\") || path.EndsWith($"\\{fullQuery}"))
+            score += 700;
+
         if (fileName.StartsWith(fullQuery))
             score += 500;
 
-        // Contains bonus
-        if (fileName.Contains(fullQuery))
+        if (fileName.Contains(fullQuery) || fileNameWithoutExtension.Contains(fullQuery))
             score += 200;
 
-        // All terms present
         if (terms.All(term => fileName.Contains(term) || path.Contains(term)))
             score += 100;
 
-        // Fuzzy match
         score += FuzzyMatch(fileName, fullQuery) * 10;
 
-        // Prefer shorter paths
+        if (item.IsDirectory)
+            score += 50;
+
         score -= path.Length / 10;
 
         return score;
@@ -131,15 +163,12 @@ public class FileSearchProvider : ISearchProvider
         try
         {
             if (_hasIndexed) return;
-            
-            _isIndexing = true;
-            _index ??= new ConcurrentDictionary<string, FileSystemItem>();
-            _index.Clear();
 
-            // Initialize search paths lazily
+            _isIndexing = true;
+            _index ??= new ConcurrentDictionary<string, FileSystemItem>(StringComparer.OrdinalIgnoreCase);
+            _index.Clear();
             _searchPaths ??= GetSearchPaths();
 
-            // Use lower priority thread for background indexing
             var originalPriority = Thread.CurrentThread.Priority;
             Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
 
@@ -161,64 +190,222 @@ public class FileSearchProvider : ISearchProvider
         }
     }
 
-    private void IndexDirectory(string path)
+    private void IndexDirectory(string rootPath)
     {
-        if (_index == null) return;
+        if (_index == null || !Directory.Exists(rootPath))
+            return;
+
+        var pending = new Queue<(string Path, int Depth)>();
+        pending.Enqueue((rootPath, 0));
+
+        var options = CreateEnumerationOptions();
+        var indexedItems = 0;
+
+        while (pending.Count > 0 && indexedItems < MaxItemsPerRoot)
+        {
+            var (currentPath, depth) = pending.Dequeue();
+
+            if (ShouldSkipDirectory(currentPath))
+                continue;
+
+            if (TryAddToIndex(currentPath, true))
+                indexedItems++;
+
+            if (depth >= MaxIndexDepth)
+                continue;
+
+            int dirCount = 0;
+            try
+            {
+                foreach (var dir in Directory.EnumerateDirectories(currentPath, "*", options))
+                {
+                    if (dirCount++ >= MaxDirectoriesPerDirectory || indexedItems >= MaxItemsPerRoot)
+                        break;
+
+                    if (ShouldSkipDirectory(dir))
+                        continue;
+
+                    if (TryAddToIndex(dir, true))
+                        indexedItems++;
+
+                    pending.Enqueue((dir, depth + 1));
+                }
+            }
+            catch { }
+
+            int fileCount = 0;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(currentPath, "*", options))
+                {
+                    if (fileCount++ >= MaxFilesPerDirectory || indexedItems >= MaxItemsPerRoot)
+                        break;
+
+                    if (TryAddToIndex(file, false))
+                        indexedItems++;
+                }
+            }
+            catch { }
+        }
+    }
+
+    private async Task<List<SearchResult>> SearchFileSystemAsync(string fullQuery, string[] terms, int remainingResults, CancellationToken cancellationToken)
+    {
+        if (remainingResults <= 0)
+            return new List<SearchResult>();
+
+        _searchPaths ??= GetSearchPaths();
+
+        return await Task.Run(() =>
+        {
+            var matches = new List<(FileSystemItem Item, int Score)>();
+
+            foreach (var rootPath in _searchPaths)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                SearchRoot(rootPath, fullQuery, terms, remainingResults, matches, cancellationToken);
+
+                if (matches.Count >= remainingResults * 3)
+                    break;
+            }
+
+            return matches
+                .OrderByDescending(x => x.Score)
+                .Select(x => CreateSearchResult(x.Item))
+                .DistinctBy(result => result.Path, StringComparer.OrdinalIgnoreCase)
+                .Take(remainingResults)
+                .ToList();
+        }, cancellationToken);
+    }
+
+    private void SearchRoot(string rootPath, string fullQuery, string[] terms, int remainingResults, List<(FileSystemItem Item, int Score)> matches, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(rootPath))
+            return;
+
+        var pending = new Queue<(string Path, int Depth)>();
+        pending.Enqueue((rootPath, 0));
+
+        var options = CreateEnumerationOptions();
+        var visitedDirectories = 0;
+
+        while (pending.Count > 0 && visitedDirectories < MaxLiveDirectoriesVisitedPerRoot && matches.Count < remainingResults * 3)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var (currentPath, depth) = pending.Dequeue();
+            visitedDirectories++;
+
+            if (ShouldSkipDirectory(currentPath))
+                continue;
+
+            TryAddMatch(currentPath, true, fullQuery, terms, matches);
+
+            if (depth >= MaxLiveSearchDepth)
+                continue;
+
+            int dirCount = 0;
+            try
+            {
+                foreach (var dir in Directory.EnumerateDirectories(currentPath, "*", options))
+                {
+                    if (dirCount++ >= MaxDirectoriesPerDirectory || matches.Count >= remainingResults * 3)
+                        break;
+
+                    if (ShouldSkipDirectory(dir))
+                        continue;
+
+                    TryAddMatch(dir, true, fullQuery, terms, matches);
+                    pending.Enqueue((dir, depth + 1));
+                }
+            }
+            catch { }
+
+            int fileCount = 0;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(currentPath, "*", options))
+                {
+                    if (fileCount++ >= MaxFilesPerDirectory || matches.Count >= remainingResults * 3)
+                        break;
+
+                    TryAddMatch(file, false, fullQuery, terms, matches);
+                }
+            }
+            catch { }
+        }
+    }
+
+    private void TryAddMatch(string path, bool isDirectory, string fullQuery, string[] terms, List<(FileSystemItem Item, int Score)> matches)
+    {
+        try
+        {
+            var item = new FileSystemItem(path, isDirectory);
+            var score = CalculateScore(item, terms, fullQuery);
+            if (score > 0)
+            {
+                matches.Add((item, score));
+            }
+        }
+        catch { }
+    }
+
+    private bool TryAddToIndex(string path, bool isDirectory)
+    {
+        if (_index == null)
+            return false;
 
         try
         {
-            var options = new EnumerationOptions
-            {
-                IgnoreInaccessible = true,
-                RecurseSubdirectories = true,
-                MaxRecursionDepth = 4  // Reduced from 5
-            };
-
-            // Index files - limit to prevent excessive memory usage
-            var fileCount = 0;
-            foreach (var file in Directory.EnumerateFiles(path, "*.*", options))
-            {
-                if (fileCount++ > 5000) break;  // Limit per directory
-                
-                try
-                {
-                    var item = new FileSystemItem(file, false);
-                    _index.TryAdd(file, item);
-                }
-                catch { /* Skip files we can't access */ }
-            }
-
-            // Index directories
-            var dirCount = 0;
-            foreach (var dir in Directory.EnumerateDirectories(path, "*", options))
-            {
-                if (dirCount++ > 2000) break;  // Limit per directory
-                
-                try
-                {
-                    var item = new FileSystemItem(dir, true);
-                    _index.TryAdd(dir, item);
-                }
-                catch { /* Skip directories we can't access */ }
-            }
+            return _index.TryAdd(path, new FileSystemItem(path, isDirectory));
         }
-        catch { /* Skip paths we can't access */ }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static EnumerationOptions CreateEnumerationOptions()
+    {
+        return new EnumerationOptions
+        {
+            IgnoreInaccessible = true,
+            RecurseSubdirectories = false,
+            ReturnSpecialDirectories = false,
+            AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint
+        };
+    }
+
+    private static bool ShouldSkipDirectory(string path)
+    {
+        var name = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        return SkippedDirectoryNames.Contains(name);
     }
 
     private List<string> GetSearchPaths()
     {
         var paths = new List<string>();
 
-        // User profile directories
+        void add(string? path)
+        {
+            if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+            {
+                paths.Add(path);
+            }
+        }
+
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        paths.Add(Path.Combine(userProfile, "Desktop"));
-        paths.Add(Path.Combine(userProfile, "Documents"));
-        paths.Add(Path.Combine(userProfile, "Downloads"));
+        add(userProfile);
+        add(Path.Combine(userProfile, "Desktop"));
+        add(Path.Combine(userProfile, "Documents"));
+        add(Path.Combine(userProfile, "Downloads"));
+        add(Path.Combine(userProfile, "AppData"));
+        add(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+        add(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
-        // Don't index Program Files by default - too large and rarely needed
-        // Users can enable if needed in settings
-
-        return paths.Where(Directory.Exists).ToList();
+        return paths
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private void OpenFile(string path)
@@ -231,13 +418,9 @@ public class FileSearchProvider : ISearchProvider
                 UseShellExecute = true
             });
         }
-        catch { /* Handle errors silently */ }
+        catch { }
     }
 
-    /// <summary>
-    /// Clears the file index to free memory
-    /// Call when app goes to background mode
-    /// </summary>
     public void ClearIndex()
     {
         _index?.Clear();
