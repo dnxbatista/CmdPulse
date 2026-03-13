@@ -23,6 +23,7 @@ public class SettingsViewModel : INotifyPropertyChanged
     private bool _clearIndexOnClose;
     private bool _disableInFullscreen;
     private string _appVersion;
+    private string _releaseChannel;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -184,6 +185,11 @@ public class SettingsViewModel : INotifyPropertyChanged
         get => _appVersion;
     }
 
+    public string ReleaseChannel
+    {
+        get => _releaseChannel;
+    }
+
     public ICommand SaveSettingsCommand { get; }
     public ICommand ResetSettingsCommand { get; }
 
@@ -195,6 +201,12 @@ public class SettingsViewModel : INotifyPropertyChanged
         // Get app version from assembly
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
         _appVersion = version?.ToString(3) ?? "1.0.0";
+
+#if DEBUG
+        _releaseChannel = "Development Release";
+#else
+        _releaseChannel = "Official Release";
+#endif
 
         SaveSettingsCommand = new RelayCommand(SaveSettings);
         ResetSettingsCommand = new RelayCommand(ResetSettings);

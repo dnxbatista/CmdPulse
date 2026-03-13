@@ -563,6 +563,7 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
                                     <TextBlock Text="Version:" 
@@ -579,17 +580,31 @@
                                              Grid.Column="1"
                                              Margin="0,0,0,4"/>
 
-                                    <TextBlock Text="License:" 
+                                    <TextBlock Text="Release:" 
                                              Foreground="{StaticResource TextBrush}"
                                              FontWeight="SemiBold"
                                              FontSize="12"
                                              Grid.Row="1"
                                              Grid.Column="0"
+                                             Margin="0,0,12,4"/>
+                                    <TextBlock Text="{Binding ReleaseChannel}" 
+                                             Foreground="{StaticResource TextSecondaryBrush}"
+                                             FontSize="12"
+                                             Grid.Row="1"
+                                             Grid.Column="1"
+                                             Margin="0,0,0,4"/>
+
+                                    <TextBlock Text="License:" 
+                                             Foreground="{StaticResource TextBrush}"
+                                             FontWeight="SemiBold"
+                                             FontSize="12"
+                                             Grid.Row="2"
+                                             Grid.Column="0"
                                              Margin="0,0,12,0"/>
                                     <TextBlock Text="MIT License" 
                                              Foreground="{StaticResource TextSecondaryBrush}"
                                              FontSize="12"
-                                             Grid.Row="1"
+                                             Grid.Row="2"
                                              Grid.Column="1"/>
                                 </Grid>
 
