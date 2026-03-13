@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace CmdPulse.Services;
 
@@ -86,7 +88,7 @@ public class ApplicationSearchProvider : ISearchProvider
 
         if (n == q) s += 10000;
         if (n.StartsWith(q)) s += 5000;
-        if (n.Contains(q)) s += 2000;
+        if (n.Contains(q) )  s += 2000;
         if (app.KeywordsLower.Contains(q)) s += 800;
 
         return s;
@@ -104,7 +106,9 @@ public class ApplicationSearchProvider : ISearchProvider
 
             await Task.WhenAll(
                 Task.Run(IndexStartMenuShortcuts),
-                Task.Run(IndexCommonLocations));
+                Task.Run(IndexCommonLocations),
+                Task.Run(IndexAppPathsRegistry),
+                Task.Run(IndexInstalledAppsRegistry));
 
             _hasIndexed = true;
         }
@@ -146,11 +150,184 @@ public class ApplicationSearchProvider : ISearchProvider
         {
             try
             {
-                foreach (var sub in Directory.GetDirectories(dir).Take(30))  // Reduced from 40
+                foreach (var sub in Directory.GetDirectories(dir).Take(200))
                     IndexDirectory(sub, "*.exe", 1);
             }
             catch { }
         }
+    }
+
+    private void IndexAppPathsRegistry()
+    {
+        if (_appIndex == null) return;
+
+        IndexAppPathsFromHive(RegistryHive.CurrentUser, RegistryView.Default);
+        IndexAppPathsFromHive(RegistryHive.LocalMachine, RegistryView.Registry64);
+        IndexAppPathsFromHive(RegistryHive.LocalMachine, RegistryView.Registry32);
+    }
+
+    private void IndexAppPathsFromHive(RegistryHive hive, RegistryView view)
+    {
+        if (_appIndex == null) return;
+
+        try
+        {
+            using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+            using var appPaths = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths");
+            if (appPaths == null) return;
+
+            foreach (var subKeyName in appPaths.GetSubKeyNames())
+            {
+                try
+                {
+                    using var subKey = appPaths.OpenSubKey(subKeyName);
+                    var rawPath = subKey?.GetValue(null) as string;
+                    var exePath = ParseExecutablePath(rawPath);
+                    if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+                        continue;
+
+                    var name = BuildDisplayName(exePath, Path.GetFileNameWithoutExtension(subKeyName));
+                    var app = new ApplicationItem(name, exePath, exePath, null, BuildKeywords(name, exePath));
+                    if (!IsUseful(app))
+                        continue;
+
+                    _appIndex.AddOrUpdate(app.NameLower, app, (_, existing) => Prefer(app, existing));
+                }
+                catch { }
+            }
+        }
+        catch { }
+    }
+
+    private void IndexInstalledAppsRegistry()
+    {
+        if (_appIndex == null) return;
+
+        IndexInstalledAppsFromHive(RegistryHive.CurrentUser, RegistryView.Default);
+        IndexInstalledAppsFromHive(RegistryHive.LocalMachine, RegistryView.Registry64);
+        IndexInstalledAppsFromHive(RegistryHive.LocalMachine, RegistryView.Registry32);
+    }
+
+    private void IndexInstalledAppsFromHive(RegistryHive hive, RegistryView view)
+    {
+        if (_appIndex == null) return;
+
+        try
+        {
+            using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+            using var uninstall = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+            if (uninstall == null) return;
+
+            foreach (var subKeyName in uninstall.GetSubKeyNames())
+            {
+                try
+                {
+                    using var appKey = uninstall.OpenSubKey(subKeyName);
+                    if (appKey == null || IsSystemOrUpdateEntry(appKey))
+                        continue;
+
+                    var name = appKey.GetValue("DisplayName") as string;
+                    if (string.IsNullOrWhiteSpace(name))
+                        continue;
+
+                    var iconPath = ParseExecutablePath(appKey.GetValue("DisplayIcon") as string);
+                    var installLocation = appKey.GetValue("InstallLocation") as string;
+                    var exePath = ResolveExecutablePath(iconPath, installLocation, name);
+                    if (string.IsNullOrWhiteSpace(exePath))
+                        continue;
+
+                    var app = new ApplicationItem(name.Trim(), exePath, exePath, null, BuildKeywords(name, exePath));
+                    if (!IsUseful(app))
+                        continue;
+
+                    _appIndex.AddOrUpdate(app.NameLower, app, (_, existing) => Prefer(app, existing));
+                }
+                catch { }
+            }
+        }
+        catch { }
+    }
+
+    private static bool IsSystemOrUpdateEntry(RegistryKey appKey)
+    {
+        var systemComponent = appKey.GetValue("SystemComponent");
+        if (systemComponent is int intValue && intValue == 1)
+            return true;
+
+        var releaseType = (appKey.GetValue("ReleaseType") as string) ?? string.Empty;
+        if (releaseType.Contains("Update", StringComparison.OrdinalIgnoreCase)
+            || releaseType.Contains("Hotfix", StringComparison.OrdinalIgnoreCase)
+            || releaseType.Contains("Security", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var parentKeyName = appKey.GetValue("ParentKeyName") as string;
+        return !string.IsNullOrWhiteSpace(parentKeyName);
+    }
+
+    private static string? ResolveExecutablePath(string? iconPath, string? installLocation, string displayName)
+    {
+        if (!string.IsNullOrWhiteSpace(iconPath) && File.Exists(iconPath))
+            return iconPath;
+
+        if (string.IsNullOrWhiteSpace(installLocation))
+            return null;
+
+        var expandedPath = Environment.ExpandEnvironmentVariables(installLocation.Trim().Trim('"'));
+        if (!Directory.Exists(expandedPath))
+            return null;
+
+        try
+        {
+            var tokenized = displayName.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            var top = Directory.EnumerateFiles(expandedPath, "*.exe", SearchOption.TopDirectoryOnly)
+                .Take(40)
+                .Select(path => new
+                {
+                    Path = path,
+                    Score = tokenized.Count(t => Path.GetFileNameWithoutExtension(path).Contains(t, StringComparison.OrdinalIgnoreCase))
+                })
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .Select(x => x.Path)
+                .FirstOrDefault();
+
+            return top;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? ParseExecutablePath(string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath))
+            return null;
+
+        var value = Environment.ExpandEnvironmentVariables(rawPath).Trim();
+        var commaIndex = value.IndexOf(',');
+        if (commaIndex > 0)
+            value = value[..commaIndex];
+
+        value = value.Trim().Trim('"');
+
+        return value.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? value : null;
+    }
+
+    private static string BuildDisplayName(string exePath, string fallback)
+    {
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(exePath);
+            if (!string.IsNullOrWhiteSpace(info.ProductName) && info.ProductName.Length > 2)
+                return info.ProductName;
+            if (!string.IsNullOrWhiteSpace(info.FileDescription) && info.FileDescription.Length > 2)
+                return info.FileDescription;
+        }
+        catch { }
+
+        return fallback;
     }
 
     private void IndexDirectory(string path, string pattern, int depth)
@@ -170,7 +347,7 @@ public class ApplicationSearchProvider : ISearchProvider
             foreach (var file in Directory.EnumerateFiles(path, pattern, opt))
             {
                 if (fileCount++ > 500) break;  // Limit to prevent excessive memory
-                
+
                 try
                 {
                     ApplicationItem? app = file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
